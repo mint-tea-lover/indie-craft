@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/joho/godotenv"
+	"github.com/mint-tea-lover/indie-craft/internal/httpapi"
 )
 
 func main() {
@@ -22,6 +23,9 @@ func main() {
 	}
 
 	log.Printf("Listening on port %v", portString)
+
+	mux.HandleFunc("GET /projects", httpapi.ListProjects)
+	mux.HandleFunc("GET /projects/{id}", httpapi.GetProject)
 
 	log.Fatal(http.ListenAndServe(":"+portString, mux))
 }
