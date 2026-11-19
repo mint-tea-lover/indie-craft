@@ -6,15 +6,15 @@ import (
 	"os"
 
 	"context"
+	"time"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/mint-tea-lover/indie-craft/internal/httpapi"
-	"time"
+	"github.com/mint-tea-lover/indie-craft/internal/postgres"
 )
 
 func main() {
-	mux := http.NewServeMux()
-
 	if err := godotenv.Load(); err != nil {
 		log.Printf("could not load .env: %v", err)
 	}
@@ -48,8 +48,8 @@ func main() {
 
 	log.Printf("Listening on port %v", portString)
 
-	mux.HandleFunc("GET /projects", httpapi.ListProjects)
-	mux.HandleFunc("GET /projects/{id}", httpapi.GetProject)
+	projectRepo := postgres.NewProjectRepository(pool)
+	api := httpapi.New(projectRepo)
 
-	log.Fatal(http.ListenAndServe(":"+portString, mux))
+	log.Fatal(http.ListenAndServe(":"+portString, api.Routes()))
 }

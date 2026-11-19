@@ -1,19 +1,26 @@
 package httpapi
 
 import (
+	"errors"
+	"log"
 	"net/http"
 	"strconv"
 
 	"github.com/mint-tea-lover/indie-craft/internal/project"
 )
 
-var projects = []project.Project{{ID: 1, Name: "First project"}}
+func (api *API) ListProjects(w http.ResponseWriter, r *http.Request) {
+	projects, err := api.projects.List(r.Context())
 
-func ListProjects(w http.ResponseWriter, r *http.Request) {
+	if err != nil {
+		log.Printf("list projects: %v", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 	RespondWithJSON(w, http.StatusOK, projects)
 }
 
-func GetProject(w http.ResponseWriter, r *http.Request) {
+func (api *API) GetProject(w http.ResponseWriter, r *http.Request) {
 	projectId, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
 	if err != nil || projectId <= 0 {
@@ -21,12 +28,16 @@ func GetProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, project := range projects {
-		if project.ID == projectId {
-			RespondWithJSON(w, http.StatusOK, project)
-			return
-		}
-	}
+	item, err := api.projects.GetByID(r.Context(), projectId)
 
-	w.WriteHeader(http.StatusNotFound)
+	if errors.Is(err, project.ErrNotFound) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("get project by id=%v: %v", projectId, err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	RespondWithJSON(w, http.StatusOK, item)
 }
