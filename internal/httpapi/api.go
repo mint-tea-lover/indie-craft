@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 
+	"github.com/mint-tea-lover/indie-craft/internal/auth"
 	"github.com/mint-tea-lover/indie-craft/internal/project"
 )
 
@@ -13,8 +14,12 @@ type ProjectReader interface {
 
 type API struct {
 	projects ProjectReader
+	auth     *auth.Service
 }
 
-func New(projects ProjectReader) *API {
-	return &API{projects: projects}
+func New(projects ProjectReader, authService *auth.Service) *API {
+	return &API{
+		projects: projects,
+		auth:     authService,
+	}
 }

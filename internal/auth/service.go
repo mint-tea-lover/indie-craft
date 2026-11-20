@@ -1,0 +1,69 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"strings"
+	"unicode/utf8"
+)
+
+var (
+	ErrInvalidRegistration = errors.New("invalid registration data")
+	ErrUserAlreadyExists   = errors.New("username or email is already registered")
+)
+
+type Service struct {
+	repo UserCreator
+}
+
+type UserCreator interface {
+	CreateUser(ctx context.Context, name, username, email, passwordHash string) (int64, error)
+}
+
+func NewService(repo UserCreator) *Service {
+	return &Service{repo: repo}
+}
+
+type RegisterInput struct {
+	Name     string
+	Username string
+	Email    string
+	Password string
+}
+
+func (s *Service) Register(ctx context.Context, input RegisterInput) (int64, error) {
+	name := strings.TrimSpace(input.Name)
+	if name == "" || utf8.RuneCountInString(name) > 100 || strings.ContainsRune(name, 0) {
+		return 0, fmt.Errorf("%w: name must contain 1 to 100 characters and no null bytes", ErrInvalidRegistration)
+	}
+
+	username := strings.ToLower(strings.TrimSpace(input.Username))
+	if username == "" || utf8.RuneCountInString(username) > 50 || strings.ContainsRune(username, 0) {
+		return 0, fmt.Errorf("%w: username must contain 1 to 50 characters and no null bytes", ErrInvalidRegistration)
+	}
+
+	email := strings.TrimSpace(input.Email)
+	if len(email) > 254 {
+		return 0, fmt.Errorf("%w: email must be at most 254 bytes", ErrInvalidRegistration)
+	}
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email {
+		return 0, fmt.Errorf("%w: email must be a valid address", ErrInvalidRegistration)
+	}
+	at := strings.LastIndexByte(email, '@')
+	email = email[:at+1] + strings.ToLower(email[at+1:])
+
+	passwordLength := utf8.RuneCountInString(input.Password)
+	if passwordLength < 15 || passwordLength > 128 || strings.TrimSpace(input.Password) == "" {
+		return 0, fmt.Errorf("%w: password must contain 15 to 128 characters and cannot be blank", ErrInvalidRegistration)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	passwordHash := hashPassword(input.Password)
+	return s.repo.CreateUser(ctx, name, username, email, passwordHash)
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	"github.com/mint-tea-lover/indie-craft/internal/auth"
 	"github.com/mint-tea-lover/indie-craft/internal/httpapi"
 	"github.com/mint-tea-lover/indie-craft/internal/postgres"
 )
@@ -49,7 +50,9 @@ func main() {
 	log.Printf("Listening on port %v", portString)
 
 	projectRepo := postgres.NewProjectRepository(pool)
-	api := httpapi.New(projectRepo)
+	userRepo := postgres.NewUserRepository(pool)
+	authService := auth.NewService(userRepo)
+	api := httpapi.New(projectRepo, authService)
 
 	log.Fatal(http.ListenAndServe(":"+portString, api.Routes()))
 }
