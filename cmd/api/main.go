@@ -13,6 +13,7 @@ import (
 	"github.com/mint-tea-lover/indie-craft/internal/auth"
 	"github.com/mint-tea-lover/indie-craft/internal/httpapi"
 	"github.com/mint-tea-lover/indie-craft/internal/postgres"
+	"github.com/mint-tea-lover/indie-craft/internal/project"
 )
 
 func main() {
@@ -50,9 +51,10 @@ func main() {
 	log.Printf("Listening on port %v", portString)
 
 	projectRepo := postgres.NewProjectRepository(pool)
+	projectService := project.NewService(projectRepo)
 	userRepo := postgres.NewUserRepository(pool)
 	authService := auth.NewService(userRepo)
-	api := httpapi.New(projectRepo, authService)
+	api := httpapi.New(projectService, authService)
 
 	log.Fatal(http.ListenAndServe(":"+portString, api.Routes()))
 }
