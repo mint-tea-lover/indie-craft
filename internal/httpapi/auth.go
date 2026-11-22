@@ -23,6 +23,8 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+const sessionCookieName = "session_token"
+
 func (api *API) Register(w http.ResponseWriter, r *http.Request) {
 	var request registerRequest
 	if err := decodeAuthJSON(w, r, &request); err != nil {
@@ -68,7 +70,7 @@ func (api *API) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     "session_token",
+		Name:     sessionCookieName,
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
@@ -106,4 +108,30 @@ func decodeAuthJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 		return errors.New("unexpected second JSON value")
 	}
 	return nil
+}
+
+func (api *API) Me(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		RespondWithJSON(w, http.StatusUnauthorized,
+			map[string]string{"error": "authentication required"})
+		return
+	}
+
+	user, err := api.auth.CurrentUser(r.Context(), cookie.Value)
+	if errors.Is(err, auth.ErrInvalidSession) {
+		RespondWithJSON(w, http.StatusUnauthorized,
+			map[string]string{"error": "authentication required"})
+		return
+	}
+	if err != nil {
+		log.Printf("get current user: %v", err)
+		RespondWithJSON(w, http.StatusInternalServerError,
+			map[string]string{"error": "internal server error"})
+		return
+	}
+
+	RespondWithJSON(w, http.StatusOK, user)
 }

@@ -19,6 +19,7 @@ var (
 	ErrUserAlreadyExists   = errors.New("username or email is already registered")
 	ErrUserNotFound        = errors.New("user not found")
 	ErrInvalidCredentials  = errors.New("invalid username or password")
+	ErrInvalidSession      = errors.New("invalid or expired session")
 )
 
 type Service struct {
@@ -33,6 +34,7 @@ type UserRepository interface {
 
 type SessionStorage interface {
 	CreateSession(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error
+	FindActiveUserByTokenHash(ctx context.Context, tokenHash string) (CurrentUser, error)
 }
 
 func NewService(repo UserRepository, sessions SessionStorage) *Service {
@@ -44,6 +46,12 @@ type RegisterInput struct {
 	Username string
 	Email    string
 	Password string
+}
+
+type CurrentUser struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Username string `json:"username"`
 }
 
 func (s *Service) Register(ctx context.Context, input RegisterInput) (int64, error) {
@@ -111,6 +119,13 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	}
 
 	return token, expiresAt, nil
+}
+
+func (s *Service) CurrentUser(ctx context.Context, token string) (CurrentUser, error) {
+	if token == "" {
+		return CurrentUser{}, ErrInvalidSession
+	}
+	return s.sessions.FindActiveUserByTokenHash(ctx, hashSessionToken(token))
 }
 
 func hashSessionToken(token string) string {

@@ -83,23 +83,30 @@ func (repo credentialsRepo) FindCredentialsByUsername(context.Context, string) (
 	return 42, repo.hash, repo.err
 }
 
-type createSessionFunc func(context.Context, int64, string, time.Time) error
+type sessionStub struct {
+	create func(context.Context, int64, string, time.Time) error
+	find   func(context.Context, string) (CurrentUser, error)
+}
 
-func (f createSessionFunc) CreateSession(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error {
-	return f(ctx, userID, tokenHash, expiresAt)
+func (stub sessionStub) CreateSession(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error {
+	return stub.create(ctx, userID, tokenHash, expiresAt)
+}
+
+func (stub sessionStub) FindActiveUserByTokenHash(ctx context.Context, tokenHash string) (CurrentUser, error) {
+	return stub.find(ctx, tokenHash)
 }
 
 func TestLoginStoresTokenHash(t *testing.T) {
 	const password = "a long test password"
 	var storedHash string
 	var storedExpiry time.Time
-	sessions := createSessionFunc(func(_ context.Context, userID int64, hash string, expiresAt time.Time) error {
+	sessions := sessionStub{create: func(_ context.Context, userID int64, hash string, expiresAt time.Time) error {
 		if userID != 42 {
 			t.Fatalf("session user ID = %d, want 42", userID)
 		}
 		storedHash, storedExpiry = hash, expiresAt
 		return nil
-	})
+	}}
 	service := NewService(credentialsRepo{hash: hashPassword(password)}, sessions)
 
 	token, expiry, err := service.Login(t.Context(), "daria", password)
@@ -135,5 +142,33 @@ func TestLoginSeparatesInvalidCredentialsFromDatabaseErrors(t *testing.T) {
 				t.Fatalf("expected no session and error %v, got %v", tc.wantErr, err)
 			}
 		})
+	}
+}
+
+func TestCurrentUserLooksUpTokenHash(t *testing.T) {
+	const token = "test-session-token"
+	wantHash := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+	wantUser := CurrentUser{ID: 42, Name: "Daria", Username: "daria"}
+
+	sessions := sessionStub{find: func(_ context.Context, tokenHash string) (CurrentUser, error) {
+		if tokenHash != wantHash {
+			t.Fatal("expected the SHA-256 digest of the token")
+		}
+		return wantUser, nil
+	}}
+	service := NewService(nil, sessions)
+
+	user, err := service.CurrentUser(t.Context(), token)
+	if err != nil || user != wantUser {
+		t.Fatalf("CurrentUser returned (%+v, %v), want (%+v, nil)", user, err, wantUser)
+	}
+}
+
+func TestCurrentUserRejectsEmptyToken(t *testing.T) {
+	service := NewService(nil, nil)
+
+	_, err := service.CurrentUser(t.Context(), "")
+	if !errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("CurrentUser returned %v, want ErrInvalidSession", err)
 	}
 }

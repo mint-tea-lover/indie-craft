@@ -2,9 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mint-tea-lover/indie-craft/internal/auth"
 )
 
 type SessionRepository struct {
@@ -22,4 +25,24 @@ func (repo *SessionRepository) CreateSession(ctx context.Context, userID int64, 
 
 	_, err := repo.pool.Exec(ctx, query, userID, tokenHash, expiresAt)
 	return err
+}
+
+func (repo *SessionRepository) FindActiveUserByTokenHash(
+	ctx context.Context,
+	tokenHash string,
+) (auth.CurrentUser, error) {
+	const query = `
+		SELECT u.id, u.name, u.username
+		FROM sessions AS s
+		JOIN users AS u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > now()`
+
+	var user auth.CurrentUser
+	err := repo.pool.QueryRow(ctx, query, tokenHash).
+		Scan(&user.ID, &user.Name, &user.Username)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.CurrentUser{}, auth.ErrInvalidSession
+	}
+	return user, err
 }
