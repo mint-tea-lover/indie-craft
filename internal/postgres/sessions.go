@@ -46,3 +46,9 @@ func (repo *SessionRepository) FindActiveUserByTokenHash(
 	}
 	return user, err
 }
+
+func (repo *SessionRepository) DeleteSession(ctx context.Context, tokenHash string) error {
+	const query = `DELETE FROM sessions WHERE token_hash = $1`
+	_, err := repo.pool.Exec(ctx, query, tokenHash)
+	return err
+}

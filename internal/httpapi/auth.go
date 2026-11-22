@@ -135,3 +135,24 @@ func (api *API) Me(w http.ResponseWriter, r *http.Request) {
 
 	RespondWithJSON(w, http.StatusOK, user)
 }
+
+func (api *API) Logout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		if err := api.auth.Logout(r.Context(), cookie.Value); err != nil {
+			log.Printf("log out user: %v", err)
+			RespondWithJSON(w, http.StatusInternalServerError,
+				map[string]string{"error": "internal server error"})
+			return
+		}
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Secure:   !api.allowInsecureSessionCookie,
+	})
+	w.WriteHeader(http.StatusNoContent)
+}

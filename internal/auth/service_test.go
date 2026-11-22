@@ -11,16 +11,6 @@ import (
 	"time"
 )
 
-type userCreatorFunc func(context.Context, string, string, string, string) (int64, error)
-
-func (f userCreatorFunc) CreateUser(ctx context.Context, name, username, email, hash string) (int64, error) {
-	return f(ctx, name, username, email, hash)
-}
-
-func (userCreatorFunc) FindCredentialsByUsername(context.Context, string) (int64, string, error) {
-	panic("registration test does not look up credentials")
-}
-
 func TestRegisterSavesNormalizedUserAndSaltedPassword(t *testing.T) {
 	input := RegisterInput{
 		Name:     "  Дарья  ",
@@ -30,13 +20,13 @@ func TestRegisterSavesNormalizedUserAndSaltedPassword(t *testing.T) {
 	}
 
 	var savedHash string
-	repo := userCreatorFunc(func(_ context.Context, name, username, email, hash string) (int64, error) {
+	repo := userStub{create: func(_ context.Context, name, username, email, hash string) (int64, error) {
 		if name != "Дарья" || username != "dariadev" || email != "HelloWorld@example.com" {
 			t.Fatalf("unexpected fields: %q, %q, %q", name, username, email)
 		}
 		savedHash = hash
 		return 42, nil
-	})
+	}}
 	service := NewService(repo, nil)
 
 	id, err := service.Register(t.Context(), input)
@@ -51,11 +41,7 @@ func TestRegisterSavesNormalizedUserAndSaltedPassword(t *testing.T) {
 }
 
 func TestRegisterRejectsInvalidInputBeforeSaving(t *testing.T) {
-	repo := userCreatorFunc(func(context.Context, string, string, string, string) (int64, error) {
-		t.Fatal("invalid data reached the repository")
-		return 0, nil
-	})
-	service := NewService(repo, nil)
+	service := NewService(nil, nil)
 	input := RegisterInput{
 		Name: "Дарья", Username: "dariadev", Email: "daria@example.com", Password: "a long password",
 	}
@@ -73,29 +59,6 @@ func TestRegisterRejectsInvalidInputBeforeSaving(t *testing.T) {
 	}
 }
 
-type credentialsRepo struct {
-	userCreatorFunc
-	hash string
-	err  error
-}
-
-func (repo credentialsRepo) FindCredentialsByUsername(context.Context, string) (int64, string, error) {
-	return 42, repo.hash, repo.err
-}
-
-type sessionStub struct {
-	create func(context.Context, int64, string, time.Time) error
-	find   func(context.Context, string) (CurrentUser, error)
-}
-
-func (stub sessionStub) CreateSession(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error {
-	return stub.create(ctx, userID, tokenHash, expiresAt)
-}
-
-func (stub sessionStub) FindActiveUserByTokenHash(ctx context.Context, tokenHash string) (CurrentUser, error) {
-	return stub.find(ctx, tokenHash)
-}
-
 func TestLoginStoresTokenHash(t *testing.T) {
 	const password = "a long test password"
 	var storedHash string
@@ -107,7 +70,7 @@ func TestLoginStoresTokenHash(t *testing.T) {
 		storedHash, storedExpiry = hash, expiresAt
 		return nil
 	}}
-	service := NewService(credentialsRepo{hash: hashPassword(password)}, sessions)
+	service := NewService(userStub{passwordHash: hashPassword(password)}, sessions)
 
 	token, expiry, err := service.Login(t.Context(), "daria", password)
 	if err != nil {
@@ -136,7 +99,7 @@ func TestLoginSeparatesInvalidCredentialsFromDatabaseErrors(t *testing.T) {
 		{name: "database unavailable", lookupErr: dbErr, wantErr: dbErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			service := NewService(credentialsRepo{err: tc.lookupErr}, nil)
+			service := NewService(userStub{lookupErr: tc.lookupErr}, nil)
 			token, expiry, err := service.Login(t.Context(), "daria", "a long test password")
 			if !errors.Is(err, tc.wantErr) || token != "" || !expiry.IsZero() {
 				t.Fatalf("expected no session and error %v, got %v", tc.wantErr, err)
@@ -171,4 +134,71 @@ func TestCurrentUserRejectsEmptyToken(t *testing.T) {
 	if !errors.Is(err, ErrInvalidSession) {
 		t.Fatalf("CurrentUser returned %v, want ErrInvalidSession", err)
 	}
+}
+
+func TestLogoutDeletesSessionByTokenHash(t *testing.T) {
+	const token = "test-session-token"
+	wantHash := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+	var deletedHash string
+	sessions := sessionStub{remove: func(_ context.Context, tokenHash string) error {
+		deletedHash = tokenHash
+		return nil
+	}}
+
+	if err := NewService(nil, sessions).Logout(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	if deletedHash != wantHash {
+		t.Fatal("expected logout to delete the session by the SHA-256 digest of the token")
+	}
+}
+
+func TestLogoutWithoutTokenSucceeds(t *testing.T) {
+	if err := NewService(nil, nil).Logout(t.Context(), ""); err != nil {
+		t.Fatalf("Logout without a token returned %v", err)
+	}
+}
+
+func TestLogoutReturnsStorageError(t *testing.T) {
+	dbErr := errors.New("database unavailable")
+	sessions := sessionStub{remove: func(context.Context, string) error {
+		return dbErr
+	}}
+
+	if err := NewService(nil, sessions).Logout(t.Context(), "test-session-token"); !errors.Is(err, dbErr) {
+		t.Fatalf("Logout returned %v, want %v", err, dbErr)
+	}
+}
+
+// Repository stubs for the service tests above.
+type userStub struct {
+	create       func(context.Context, string, string, string, string) (int64, error)
+	passwordHash string
+	lookupErr    error
+}
+
+func (stub userStub) CreateUser(ctx context.Context, name, username, email, passwordHash string) (int64, error) {
+	return stub.create(ctx, name, username, email, passwordHash)
+}
+
+func (stub userStub) FindCredentialsByUsername(context.Context, string) (int64, string, error) {
+	return 42, stub.passwordHash, stub.lookupErr
+}
+
+type sessionStub struct {
+	create func(context.Context, int64, string, time.Time) error
+	find   func(context.Context, string) (CurrentUser, error)
+	remove func(context.Context, string) error
+}
+
+func (stub sessionStub) CreateSession(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error {
+	return stub.create(ctx, userID, tokenHash, expiresAt)
+}
+
+func (stub sessionStub) FindActiveUserByTokenHash(ctx context.Context, tokenHash string) (CurrentUser, error) {
+	return stub.find(ctx, tokenHash)
+}
+
+func (stub sessionStub) DeleteSession(ctx context.Context, tokenHash string) error {
+	return stub.remove(ctx, tokenHash)
 }

@@ -35,6 +35,7 @@ type UserRepository interface {
 type SessionStorage interface {
 	CreateSession(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error
 	FindActiveUserByTokenHash(ctx context.Context, tokenHash string) (CurrentUser, error)
+	DeleteSession(ctx context.Context, tokenHash string) error
 }
 
 func NewService(repo UserRepository, sessions SessionStorage) *Service {
@@ -131,4 +132,11 @@ func (s *Service) CurrentUser(ctx context.Context, token string) (CurrentUser, e
 func hashSessionToken(token string) string {
 	hash := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(hash[:])
+}
+
+func (s *Service) Logout(ctx context.Context, token string) error {
+	if token == "" {
+		return nil
+	}
+	return s.sessions.DeleteSession(ctx, hashSessionToken(token))
 }

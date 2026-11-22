@@ -10,6 +10,7 @@ func (api *API) Routes() http.Handler {
 	mux.HandleFunc("POST /auth/register", api.Register)
 	mux.HandleFunc("POST /auth/login", api.Login)
 	mux.HandleFunc("GET /me", api.Me)
+	mux.HandleFunc("POST /auth/logout", api.Logout)
 
 	return mux
 }
