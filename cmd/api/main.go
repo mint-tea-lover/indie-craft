@@ -53,7 +53,8 @@ func main() {
 	projectRepo := postgres.NewProjectRepository(pool)
 	projectService := project.NewService(projectRepo)
 	userRepo := postgres.NewUserRepository(pool)
-	authService := auth.NewService(userRepo)
+	sessionRepo := postgres.NewSessionRepository(pool)
+	authService := auth.NewService(userRepo, sessionRepo)
 	api := httpapi.New(projectService, authService)
 
 	log.Fatal(http.ListenAndServe(":"+portString, api.Routes()))

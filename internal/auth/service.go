@@ -2,10 +2,15 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -13,18 +18,25 @@ var (
 	ErrInvalidRegistration = errors.New("invalid registration data")
 	ErrUserAlreadyExists   = errors.New("username or email is already registered")
 	ErrUserNotFound        = errors.New("user not found")
+	ErrInvalidCredentials  = errors.New("invalid username or password")
 )
 
 type Service struct {
-	repo UserCreator
+	repo     UserRepository
+	sessions SessionStorage
 }
 
-type UserCreator interface {
+type UserRepository interface {
 	CreateUser(ctx context.Context, name, username, email, passwordHash string) (int64, error)
+	FindCredentialsByUsername(ctx context.Context, username string) (userID int64, passwordHash string, err error)
 }
 
-func NewService(repo UserCreator) *Service {
-	return &Service{repo: repo}
+type SessionStorage interface {
+	CreateSession(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error
+}
+
+func NewService(repo UserRepository, sessions SessionStorage) *Service {
+	return &Service{repo: repo, sessions: sessions}
 }
 
 type RegisterInput struct {
@@ -67,4 +79,41 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (int64, err
 
 	passwordHash := hashPassword(input.Password)
 	return s.repo.CreateUser(ctx, name, username, email, passwordHash)
+}
+
+func (s *Service) Login(ctx context.Context, username, password string) (string, time.Time, error) {
+	const sessionTTL = 24 * time.Hour
+
+	normalizedUsername := strings.ToLower(strings.TrimSpace(username))
+	userID, passwordHash, err := s.repo.FindCredentialsByUsername(ctx, normalizedUsername)
+	if errors.Is(err, ErrUserNotFound) {
+		return "", time.Time{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("look up login credentials: %w", err)
+	}
+
+	match, err := verifyPassword(password, passwordHash)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("verify password: %w", err)
+	}
+	if !match {
+		return "", time.Time{}, ErrInvalidCredentials
+	}
+
+	var tokenBytes [32]byte
+	rand.Read(tokenBytes[:])
+	token := base64.RawURLEncoding.EncodeToString(tokenBytes[:])
+	expiresAt := time.Now().Add(sessionTTL)
+
+	if err := s.sessions.CreateSession(ctx, userID, hashSessionToken(token), expiresAt); err != nil {
+		return "", time.Time{}, fmt.Errorf("create login session: %w", err)
+	}
+
+	return token, expiresAt, nil
+}
+
+func hashSessionToken(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
 }

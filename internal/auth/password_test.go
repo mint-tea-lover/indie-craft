@@ -5,6 +5,19 @@ import (
 	"testing"
 )
 
+func TestHashPasswordUsesRandomSalt(t *testing.T) {
+	const password = "a long test password"
+	salt := func(hash string) string {
+		return strings.Split(hash, "$")[4]
+	}
+	hash1 := hashPassword(password)
+	hash2 := hashPassword(password)
+
+	if salt(hash1) == salt(hash2) {
+		t.Fatal("hashes for the same password used the same salt")
+	}
+}
+
 func TestVerifyPassword(t *testing.T) {
 	const password = "  a password with spaces  "
 	storedHash := hashPassword(password)

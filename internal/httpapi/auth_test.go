@@ -22,6 +22,10 @@ func (repo *registrationRepo) CreateUser(context.Context, string, string, string
 	return 42, repo.err
 }
 
+func (*registrationRepo) FindCredentialsByUsername(context.Context, string) (int64, string, error) {
+	panic("registration test does not look up credentials")
+}
+
 func TestRegisterRoute(t *testing.T) {
 	const validBody = `{"name":"Daria","username":"daria","email":"daria@example.com","password":"a long password"}`
 	const internalError = "database details"
@@ -46,7 +50,7 @@ func TestRegisterRoute(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			repo := &registrationRepo{err: test.repoErr}
-			handler := httpapi.New(nil, auth.NewService(repo)).Routes()
+			handler := httpapi.New(nil, auth.NewService(repo, nil)).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/auth/register", strings.NewReader(test.body))
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)

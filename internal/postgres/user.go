@@ -15,7 +15,7 @@ type UserRepository struct {
 	pool *pgxpool.Pool
 }
 
-var _ auth.UserCreator = (*UserRepository)(nil)
+var _ auth.UserRepository = (*UserRepository)(nil)
 
 func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
 	return &UserRepository{pool: pool}
