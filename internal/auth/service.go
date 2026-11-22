@@ -12,6 +12,7 @@ import (
 var (
 	ErrInvalidRegistration = errors.New("invalid registration data")
 	ErrUserAlreadyExists   = errors.New("username or email is already registered")
+	ErrUserNotFound        = errors.New("user not found")
 )
 
 type Service struct {

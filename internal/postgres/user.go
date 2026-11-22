@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mint-tea-lover/indie-craft/internal/auth"
@@ -40,4 +41,19 @@ func (repo *UserRepository) CreateUser(ctx context.Context, name, username, emai
 	}
 
 	return id, nil
+}
+
+func (repo *UserRepository) FindCredentialsByUsername(ctx context.Context, username string) (userID int64, passwordHash string, err error) {
+	const query = `
+		SELECT id, password_hash
+		FROM users
+		WHERE username = $1;`
+
+	err = repo.pool.QueryRow(ctx, query, username).Scan(&userID, &passwordHash)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return userID, passwordHash, auth.ErrUserNotFound
+	}
+
+	return userID, passwordHash, err
 }
