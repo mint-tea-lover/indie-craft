@@ -48,14 +48,19 @@ func main() {
 		log.Fatalf("connect to database: %v", err)
 	}
 
-	log.Printf("Listening on port %v", portString)
+	allowInsecureSessionCookie := os.Getenv("ALLOW_INSECURE_SESSION_COOKIE") == "true"
+	addr := ":" + portString
+	if allowInsecureSessionCookie {
+		addr = "localhost:" + portString
+	}
+	log.Printf("Listening on %s", addr)
 
 	projectRepo := postgres.NewProjectRepository(pool)
 	projectService := project.NewService(projectRepo)
 	userRepo := postgres.NewUserRepository(pool)
 	sessionRepo := postgres.NewSessionRepository(pool)
 	authService := auth.NewService(userRepo, sessionRepo)
-	api := httpapi.New(projectService, authService)
+	api := httpapi.New(projectService, authService, allowInsecureSessionCookie)
 
-	log.Fatal(http.ListenAndServe(":"+portString, api.Routes()))
+	log.Fatal(http.ListenAndServe(addr, api.Routes()))
 }

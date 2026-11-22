@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/mint-tea-lover/indie-craft/internal/auth"
 )
@@ -17,20 +18,15 @@ type registerRequest struct {
 	Password string `json:"password"`
 }
 
-func (api *API) Register(w http.ResponseWriter, r *http.Request) {
-	const maxRegisterBodyBytes = 8 * 1024
-	r.Body = http.MaxBytesReader(w, r.Body, maxRegisterBodyBytes)
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
+type loginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
 
+func (api *API) Register(w http.ResponseWriter, r *http.Request) {
 	var request registerRequest
-	if err := decoder.Decode(&request); err != nil {
-		respondWithRegisterBodyError(w, err)
-		return
-	}
-	// Only whitespace may follow the registration object.
-	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
-		respondWithRegisterBodyError(w, err)
+	if err := decodeAuthJSON(w, r, &request); err != nil {
+		respondWithAuthBodyError(w, err)
 		return
 	}
 
@@ -48,11 +44,66 @@ func (api *API) Register(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func respondWithRegisterBodyError(w http.ResponseWriter, err error) {
+func (api *API) Login(w http.ResponseWriter, r *http.Request) {
+	var request loginRequest
+	if err := decodeAuthJSON(w, r, &request); err != nil {
+		respondWithAuthBodyError(w, err)
+		return
+	}
+	if strings.TrimSpace(request.Username) == "" || request.Password == "" {
+		RespondWithJSON(w, http.StatusBadRequest, map[string]string{"error": "username and password are required"})
+		return
+	}
+
+	token, expiresAt, err := api.auth.Login(r.Context(), request.Username, request.Password)
+
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		RespondWithJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid username or password"})
+		return
+	}
+	if err != nil {
+		log.Printf("log in user: %v", err)
+		RespondWithJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session_token",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Expires:  expiresAt,
+		Secure:   !api.allowInsecureSessionCookie,
+	})
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func respondWithAuthBodyError(w http.ResponseWriter, err error) {
 	var sizeErr *http.MaxBytesError
 	if errors.As(err, &sizeErr) {
 		RespondWithJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body is too large"})
 		return
 	}
-	RespondWithJSON(w, http.StatusBadRequest, map[string]string{"error": "expected a single registration JSON object"})
+	RespondWithJSON(w, http.StatusBadRequest, map[string]string{"error": "expected a single authentication JSON object"})
+}
+
+func decodeAuthJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	const maxAuthBodyBytes = 8 * 1024
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	// Only whitespace may follow the first JSON value.
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		if err != nil {
+			return err
+		}
+		return errors.New("unexpected second JSON value")
+	}
+	return nil
 }

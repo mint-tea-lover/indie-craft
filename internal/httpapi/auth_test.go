@@ -26,6 +26,32 @@ func (*registrationRepo) FindCredentialsByUsername(context.Context, string) (int
 	panic("registration test does not look up credentials")
 }
 
+func TestLoginRejectsInvalidBody(t *testing.T) {
+	const validBody = `{"username":"daria","password":"a long password"}`
+	handler := httpapi.New(nil, nil, false).Routes()
+	for _, test := range []struct {
+		name string
+		body string
+		code int
+	}{
+		{"missing fields", `{}`, http.StatusBadRequest},
+		{"blank username", `{"username":"  ","password":"a long password"}`, http.StatusBadRequest},
+		{"missing password", `{"username":"daria"}`, http.StatusBadRequest},
+		{"extra JSON", validBody + `{}`, http.StatusBadRequest},
+		{"large body", validBody + strings.Repeat(" ", 8192), http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader(test.body))
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+
+			if response.Code != test.code || response.Header().Get("Set-Cookie") != "" {
+				t.Fatalf("expected status %d and no cookie, got %d", test.code, response.Code)
+			}
+		})
+	}
+}
+
 func TestRegisterRoute(t *testing.T) {
 	const validBody = `{"name":"Daria","username":"daria","email":"daria@example.com","password":"a long password"}`
 	const internalError = "database details"
@@ -50,7 +76,7 @@ func TestRegisterRoute(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			repo := &registrationRepo{err: test.repoErr}
-			handler := httpapi.New(nil, auth.NewService(repo, nil)).Routes()
+			handler := httpapi.New(nil, auth.NewService(repo, nil), false).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/auth/register", strings.NewReader(test.body))
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
