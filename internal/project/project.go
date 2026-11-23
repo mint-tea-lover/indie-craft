@@ -1,7 +1,6 @@
 package project
 
 import (
-	"errors"
 	"time"
 )
 
@@ -23,5 +22,3 @@ type Project struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
-
-var ErrNotFound = errors.New("project not found")

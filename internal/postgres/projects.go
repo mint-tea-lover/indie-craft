@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mint-tea-lover/indie-craft/internal/project"
 )
@@ -59,6 +60,24 @@ func (repo *ProjectRepository) GetByID(
 	}
 
 	return item, err
+}
+
+func (repo *ProjectRepository) Create(ctx context.Context, ownerID int64, input project.CreateInput) (project.Project, error) {
+	const query = `
+		INSERT INTO projects (owner_id, genre_id, name, description)
+		VALUES ($1, $2, $3, $4)
+		RETURNING ` + projectColumns
+
+	row := repo.pool.QueryRow(ctx, query, ownerID, input.GenreID, input.Name, input.Description)
+	created, err := scanProject(row)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "projects_genre_id_fkey" {
+			return project.Project{}, project.ErrGenreNotFound
+		}
+		return project.Project{}, err
+	}
+	return created, nil
 }
 
 func scanProject(row pgx.Row) (project.Project, error) {
