@@ -13,6 +13,8 @@ type ProjectRepository struct {
 	pool *pgxpool.Pool
 }
 
+const projectColumns = "id, owner_id, genre_id, name, description, status::text, created_at, updated_at"
+
 func NewProjectRepository(pool *pgxpool.Pool) *ProjectRepository {
 	return &ProjectRepository{pool: pool}
 }
@@ -20,7 +22,7 @@ func NewProjectRepository(pool *pgxpool.Pool) *ProjectRepository {
 func (repo *ProjectRepository) List(
 	ctx context.Context,
 ) ([]project.Project, error) {
-	rows, err := repo.pool.Query(ctx, "SELECT id, name FROM projects ORDER BY id")
+	rows, err := repo.pool.Query(ctx, "SELECT "+projectColumns+" FROM projects ORDER BY id")
 
 	if err != nil {
 		return nil, err
@@ -29,8 +31,8 @@ func (repo *ProjectRepository) List(
 
 	projects := make([]project.Project, 0)
 	for rows.Next() {
-		var item project.Project
-		if err := rows.Scan(&item.ID, &item.Name); err != nil {
+		item, err := scanProject(rows)
+		if err != nil {
 			return nil, err
 		}
 		projects = append(projects, item)
@@ -46,16 +48,30 @@ func (repo *ProjectRepository) GetByID(
 	ctx context.Context,
 	id int64,
 ) (project.Project, error) {
-	var item project.Project
-
-	err := repo.pool.QueryRow(ctx,
-		"SELECT id, name FROM projects WHERE id = $1",
+	row := repo.pool.QueryRow(ctx,
+		"SELECT "+projectColumns+" FROM projects WHERE id = $1",
 		id,
-	).Scan(&item.ID, &item.Name)
+	)
+	item, err := scanProject(row)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return project.Project{}, project.ErrNotFound
 	}
 
+	return item, err
+}
+
+func scanProject(row pgx.Row) (project.Project, error) {
+	var item project.Project
+	err := row.Scan(
+		&item.ID,
+		&item.OwnerID,
+		&item.GenreID,
+		&item.Name,
+		&item.Description,
+		&item.Status,
+		&item.CreatedAt,
+		&item.UpdatedAt,
+	)
 	return item, err
 }
