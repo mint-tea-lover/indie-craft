@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/mint-tea-lover/indie-craft/internal/auth"
 	"github.com/mint-tea-lover/indie-craft/internal/project"
 )
 
@@ -50,20 +49,10 @@ type createProjectRequest struct {
 }
 
 func (api *API) CreateProject(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(SessionCookieName)
-	if err != nil {
-		respondWithJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
-		return
-	}
-
-	user, err := api.auth.CurrentUser(r.Context(), cookie.Value)
-	if errors.Is(err, auth.ErrInvalidSession) {
-		respondWithJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
-		return
-	}
-	if err != nil {
-		log.Printf("get current user: %v", err)
-		respondWithJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithJSON(w, http.StatusUnauthorized,
+			map[string]string{"error": "authentication required"})
 		return
 	}
 

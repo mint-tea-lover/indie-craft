@@ -81,28 +81,12 @@ func (api *API) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) Me(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-
-	cookie, err := r.Cookie(SessionCookieName)
-	if err != nil {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
 		respondWithJSON(w, http.StatusUnauthorized,
 			map[string]string{"error": "authentication required"})
 		return
 	}
-
-	user, err := api.auth.CurrentUser(r.Context(), cookie.Value)
-	if errors.Is(err, auth.ErrInvalidSession) {
-		respondWithJSON(w, http.StatusUnauthorized,
-			map[string]string{"error": "authentication required"})
-		return
-	}
-	if err != nil {
-		log.Printf("get current user: %v", err)
-		respondWithJSON(w, http.StatusInternalServerError,
-			map[string]string{"error": "internal server error"})
-		return
-	}
-
 	respondWithJSON(w, http.StatusOK, user)
 }
 
