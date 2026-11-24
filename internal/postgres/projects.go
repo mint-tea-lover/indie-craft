@@ -62,7 +62,7 @@ func (repo *ProjectRepository) GetByID(
 	return item, err
 }
 
-func (repo *ProjectRepository) Create(ctx context.Context, ownerID int64, input project.CreateInput) (project.Project, error) {
+func (repo *ProjectRepository) Create(ctx context.Context, ownerID int64, input project.ProjectInput) (project.Project, error) {
 	const query = `
 		INSERT INTO projects (owner_id, genre_id, name, description)
 		VALUES ($1, $2, $3, $4)
@@ -70,14 +70,33 @@ func (repo *ProjectRepository) Create(ctx context.Context, ownerID int64, input 
 
 	row := repo.pool.QueryRow(ctx, query, ownerID, input.GenreID, input.Name, input.Description)
 	created, err := scanProject(row)
-	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "projects_genre_id_fkey" {
-			return project.Project{}, project.ErrGenreNotFound
-		}
-		return project.Project{}, err
+	return created, projectWriteError(err)
+}
+
+func (repo *ProjectRepository) Update(ctx context.Context, projectID, ownerID int64, input project.UpdateInput) (project.Project, error) {
+	const query = `
+		UPDATE projects
+		SET name = COALESCE($3::text, name),
+		    description = COALESCE($4::text, description),
+		    genre_id = COALESCE($5::bigint, genre_id),
+		    updated_at = now()
+		WHERE id = $1 AND owner_id = $2
+		RETURNING ` + projectColumns
+
+	row := repo.pool.QueryRow(ctx, query, projectID, ownerID, input.Name, input.Description, input.GenreID)
+	updated, err := scanProject(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return project.Project{}, project.ErrNotFound
 	}
-	return created, nil
+	return updated, projectWriteError(err)
+}
+
+func projectWriteError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "projects_genre_id_fkey" {
+		return project.ErrGenreNotFound
+	}
+	return err
 }
 
 func scanProject(row pgx.Row) (project.Project, error) {

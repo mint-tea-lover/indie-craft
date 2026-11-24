@@ -21,7 +21,7 @@ func (activeSessionStub) FindActiveUserByTokenHash(context.Context, string) (aut
 
 type createProjectStub struct{ project.Repository }
 
-func (createProjectStub) Create(_ context.Context, ownerID int64, input project.CreateInput) (project.Project, error) {
+func (createProjectStub) Create(_ context.Context, ownerID int64, input project.ProjectInput) (project.Project, error) {
 	return project.Project{
 		ID: 7, OwnerID: ownerID, GenreID: input.GenreID,
 		Name: input.Name, Description: input.Description, Status: project.StatusActive,
@@ -46,5 +46,68 @@ func TestCreateProjectReturnsCreatedProject(t *testing.T) {
 	want := project.Project{ID: 7, OwnerID: 42, GenreID: 3, Name: "New game", Description: "A platformer", Status: project.StatusActive}
 	if got != want {
 		t.Fatalf("project = %+v, want %+v", got, want)
+	}
+}
+
+type updateProjectStub struct {
+	project.Repository
+	update func(projectID, ownerID int64, input project.UpdateInput) (project.Project, error)
+}
+
+func (stub updateProjectStub) Update(_ context.Context, projectID, ownerID int64, input project.UpdateInput) (project.Project, error) {
+	return stub.update(projectID, ownerID, input)
+}
+
+func TestUpdateProject(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		body        string
+		withSession bool
+		wantUpdate  bool
+		repoErr     error
+		wantStatus  int
+	}{
+		{name: "owner updates name", body: `{"name":"  New name  "}`, withSession: true, wantUpdate: true, wantStatus: http.StatusOK},
+		{name: "missing session", body: `{"name":"New name"}`, wantStatus: http.StatusUnauthorized},
+		{name: "empty update", body: `{}`, withSession: true, wantStatus: http.StatusBadRequest},
+		{name: "blank name", body: `{"name":"  "}`, withSession: true, wantStatus: http.StatusBadRequest},
+		{name: "owner cannot be changed", body: `{"owner_id":123}`, withSession: true, wantStatus: http.StatusBadRequest},
+		{name: "no owned project", body: `{"name":"New name"}`, withSession: true, wantUpdate: true, repoErr: project.ErrNotFound, wantStatus: http.StatusNotFound},
+		{name: "unknown genre", body: `{"genre_id":999}`, withSession: true, wantUpdate: true, repoErr: project.ErrGenreNotFound, wantStatus: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := updateProjectStub{update: func(projectID, ownerID int64, input project.UpdateInput) (project.Project, error) {
+				if !tc.wantUpdate || projectID != 7 || ownerID != 42 {
+					t.Fatalf("unexpected update for project %d and owner %d", projectID, ownerID)
+				}
+				if tc.repoErr != nil {
+					return project.Project{}, tc.repoErr
+				}
+				if input.Name == nil || *input.Name != "New name" || input.Description != nil || input.GenreID != nil {
+					t.Fatal("expected only the normalized name")
+				}
+				return project.Project{ID: projectID, OwnerID: ownerID, Name: *input.Name, Description: "Original description", GenreID: 3}, nil
+			}}
+			api := httpapi.New(project.NewService(repo), auth.NewService(nil, activeSessionStub{}), false)
+			request := httptest.NewRequest(http.MethodPatch, "/projects/7", strings.NewReader(tc.body))
+			if tc.withSession {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			api.Routes().ServeHTTP(response, request)
+
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantStatus, response.Body)
+			}
+			if tc.wantStatus == http.StatusOK {
+				var got project.Project
+				if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got.ID != 7 || got.OwnerID != 42 || got.Name != "New name" || got.Description != "Original description" || got.GenreID != 3 {
+					t.Fatalf("unexpected updated project: %+v", got)
+				}
+			}
+		})
 	}
 }

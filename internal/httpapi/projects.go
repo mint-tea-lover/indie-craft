@@ -20,7 +20,7 @@ func (api *API) ListProjects(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) GetProject(w http.ResponseWriter, r *http.Request) {
-	projectID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	projectID, err := parseProjectID(r)
 
 	if err != nil || projectID <= 0 {
 		respondWithError(w, http.StatusBadRequest, "invalid project id")
@@ -59,7 +59,7 @@ func (api *API) CreateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	created, err := api.projects.Create(r.Context(), user.ID, project.CreateInput(request))
+	created, err := api.projects.Create(r.Context(), user.ID, project.ProjectInput(request))
 	switch {
 	case err == nil:
 		respondWithJSON(w, http.StatusCreated, created)
@@ -68,4 +68,47 @@ func (api *API) CreateProject(w http.ResponseWriter, r *http.Request) {
 	default:
 		respondWithInternalError(w, "create project", err)
 	}
+}
+
+type updateProjectRequest struct {
+	Name        *string `json:"name"`
+	Description *string `json:"description"`
+	GenreID     *int64  `json:"genre_id"`
+}
+
+func (api *API) UpdateProject(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	projectID, err := parseProjectID(r)
+
+	if err != nil || projectID <= 0 {
+		respondWithError(w, http.StatusBadRequest, "invalid project id")
+		return
+	}
+
+	var request updateProjectRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		respondWithBodyError(w, err)
+		return
+	}
+
+	updated, err := api.projects.Update(r.Context(), projectID, user.ID, project.UpdateInput(request))
+	switch {
+	case err == nil:
+		respondWithJSON(w, http.StatusOK, updated)
+	case errors.Is(err, project.ErrNotFound):
+		respondWithError(w, http.StatusNotFound, "project not found")
+	case errors.Is(err, project.ErrInvalidProjectData), errors.Is(err, project.ErrGenreNotFound):
+		respondWithError(w, http.StatusBadRequest, err.Error())
+	default:
+		respondWithInternalError(w, fmt.Sprintf("update project by id=%d", projectID), err)
+	}
+}
+
+func parseProjectID(r *http.Request) (int64, error) {
+	return strconv.ParseInt(r.PathValue("id"), 10, 64)
 }
