@@ -71,9 +71,10 @@ func (api *API) CreateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateProjectRequest struct {
-	Name        *string `json:"name"`
-	Description *string `json:"description"`
-	GenreID     *int64  `json:"genre_id"`
+	Name        *string         `json:"name"`
+	Description *string         `json:"description"`
+	GenreID     *int64          `json:"genre_id"`
+	Status      *project.Status `json:"status"`
 }
 
 func (api *API) UpdateProject(w http.ResponseWriter, r *http.Request) {

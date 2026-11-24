@@ -31,6 +31,7 @@ type UpdateInput struct {
 	Name        *string
 	Description *string
 	GenreID     *int64
+	Status      *Status
 }
 
 type Service struct {
@@ -66,7 +67,7 @@ func (s *Service) Create(ctx context.Context, ownerID int64, input ProjectInput)
 }
 
 func (s *Service) Update(ctx context.Context, projectID, ownerID int64, input UpdateInput) (Project, error) {
-	if input.Name == nil && input.Description == nil && input.GenreID == nil {
+	if input.Name == nil && input.Description == nil && input.GenreID == nil && input.Status == nil {
 		return Project{}, fmt.Errorf("%w: provide at least one field to update", ErrInvalidProjectData)
 	}
 	if input.Name != nil {
@@ -85,6 +86,13 @@ func (s *Service) Update(ctx context.Context, projectID, ownerID int64, input Up
 	}
 	if input.GenreID != nil && *input.GenreID <= 0 {
 		return Project{}, fmt.Errorf("%w: genre_id must be greater than 0", ErrInvalidProjectData)
+	}
+	if input.Status != nil {
+		switch *input.Status {
+		case StatusActive, StatusCompleted, StatusArchived:
+		default:
+			return Project{}, fmt.Errorf("%w: status must be active, completed or archived", ErrInvalidProjectData)
+		}
 	}
 
 	return s.repo.Update(ctx, projectID, ownerID, input)

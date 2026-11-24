@@ -83,7 +83,7 @@ func TestUpdateProject(t *testing.T) {
 				if tc.repoErr != nil {
 					return project.Project{}, tc.repoErr
 				}
-				if input.Name == nil || *input.Name != "New name" || input.Description != nil || input.GenreID != nil {
+				if input.Name == nil || *input.Name != "New name" || input.Description != nil || input.GenreID != nil || input.Status != nil {
 					t.Fatal("expected only the normalized name")
 				}
 				return project.Project{ID: projectID, OwnerID: ownerID, Name: *input.Name, Description: "Original description", GenreID: 3}, nil
@@ -106,6 +106,45 @@ func TestUpdateProject(t *testing.T) {
 				}
 				if got.ID != 7 || got.OwnerID != 42 || got.Name != "New name" || got.Description != "Original description" || got.GenreID != 3 {
 					t.Fatalf("unexpected updated project: %+v", got)
+				}
+			}
+		})
+	}
+}
+
+func TestUpdateProjectStatus(t *testing.T) {
+	for _, status := range []project.Status{project.StatusActive, project.StatusCompleted, project.StatusArchived, "draft", ""} {
+		t.Run("status="+string(status), func(t *testing.T) {
+			wantCode := http.StatusOK
+			if status == "draft" || status == "" {
+				wantCode = http.StatusBadRequest
+			}
+			repo := updateProjectStub{update: func(projectID, ownerID int64, input project.UpdateInput) (project.Project, error) {
+				if wantCode != http.StatusOK || projectID != 7 || ownerID != 42 || input.Status == nil || *input.Status != status {
+					t.Fatal("unexpected status update")
+				}
+				if input.Name != nil || input.Description != nil || input.GenreID != nil {
+					t.Fatal("expected only the status to be updated")
+				}
+				return project.Project{ID: projectID, OwnerID: ownerID, Status: status}, nil
+			}}
+			api := httpapi.New(project.NewService(repo), auth.NewService(nil, activeSessionStub{}), false)
+			body := strings.NewReader(`{"status":"` + string(status) + `"}`)
+			request := httptest.NewRequest(http.MethodPatch, "/projects/7", body)
+			request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			response := httptest.NewRecorder()
+			api.Routes().ServeHTTP(response, request)
+
+			if response.Code != wantCode {
+				t.Fatalf("status code = %d, want %d: %s", response.Code, wantCode, response.Body)
+			}
+			if wantCode == http.StatusOK {
+				var got project.Project
+				if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got.Status != status {
+					t.Fatalf("project status = %q, want %q", got.Status, status)
 				}
 			}
 		})

@@ -79,11 +79,12 @@ func (repo *ProjectRepository) Update(ctx context.Context, projectID, ownerID in
 		SET name = COALESCE($3::text, name),
 		    description = COALESCE($4::text, description),
 		    genre_id = COALESCE($5::bigint, genre_id),
+		    status = COALESCE($6::text::project_status, status),
 		    updated_at = now()
 		WHERE id = $1 AND owner_id = $2
 		RETURNING ` + projectColumns
 
-	row := repo.pool.QueryRow(ctx, query, projectID, ownerID, input.Name, input.Description, input.GenreID)
+	row := repo.pool.QueryRow(ctx, query, projectID, ownerID, input.Name, input.Description, input.GenreID, input.Status)
 	updated, err := scanProject(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return project.Project{}, project.ErrNotFound
