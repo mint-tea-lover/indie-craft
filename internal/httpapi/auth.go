@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"errors"
-	"log"
 	"net/http"
 	"strings"
 
@@ -35,12 +34,11 @@ func (api *API) Register(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		respondWithJSON(w, http.StatusCreated, map[string]int64{"id": id})
 	case errors.Is(err, auth.ErrInvalidRegistration):
-		respondWithJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		respondWithError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, auth.ErrUserAlreadyExists):
-		respondWithJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		respondWithError(w, http.StatusConflict, err.Error())
 	default:
-		log.Printf("register user: %v", err)
-		respondWithJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		respondWithInternalError(w, "register user", err)
 	}
 }
 
@@ -51,19 +49,18 @@ func (api *API) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(request.Username) == "" || request.Password == "" {
-		respondWithJSON(w, http.StatusBadRequest, map[string]string{"error": "username and password are required"})
+		respondWithError(w, http.StatusBadRequest, "username and password are required")
 		return
 	}
 
 	token, expiresAt, err := api.auth.Login(r.Context(), request.Username, request.Password)
 
 	if errors.Is(err, auth.ErrInvalidCredentials) {
-		respondWithJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid username or password"})
+		respondWithError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
 	if err != nil {
-		log.Printf("log in user: %v", err)
-		respondWithJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		respondWithInternalError(w, "log in user", err)
 		return
 	}
 
@@ -83,8 +80,7 @@ func (api *API) Login(w http.ResponseWriter, r *http.Request) {
 func (api *API) Me(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUserFromContext(r.Context())
 	if !ok {
-		respondWithJSON(w, http.StatusUnauthorized,
-			map[string]string{"error": "authentication required"})
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	respondWithJSON(w, http.StatusOK, user)
@@ -93,9 +89,7 @@ func (api *API) Me(w http.ResponseWriter, r *http.Request) {
 func (api *API) Logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(SessionCookieName); err == nil {
 		if err := api.auth.Logout(r.Context(), cookie.Value); err != nil {
-			log.Printf("log out user: %v", err)
-			respondWithJSON(w, http.StatusInternalServerError,
-				map[string]string{"error": "internal server error"})
+			respondWithInternalError(w, "log out user", err)
 			return
 		}
 	}

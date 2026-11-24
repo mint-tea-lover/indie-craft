@@ -28,8 +28,17 @@ func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 func respondWithBodyError(w http.ResponseWriter, err error) {
 	var sizeErr *http.MaxBytesError
 	if errors.As(err, &sizeErr) {
-		respondWithJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body is too large"})
+		respondWithError(w, http.StatusRequestEntityTooLarge, "request body is too large")
 		return
 	}
-	respondWithJSON(w, http.StatusBadRequest, map[string]string{"error": "expected a single JSON object"})
+	respondWithError(w, http.StatusBadRequest, "expected a single JSON object")
+}
+
+func respondWithError(w http.ResponseWriter, status int, message string) {
+	respondWithJSON(w, status, map[string]string{"error": message})
+}
+
+func respondWithInternalError(w http.ResponseWriter, operation string, err error) {
+	log.Printf("%s: %v", operation, err)
+	respondWithError(w, http.StatusInternalServerError, "internal server error")
 }

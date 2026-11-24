@@ -51,8 +51,7 @@ type createProjectRequest struct {
 func (api *API) CreateProject(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUserFromContext(r.Context())
 	if !ok {
-		respondWithJSON(w, http.StatusUnauthorized,
-			map[string]string{"error": "authentication required"})
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 
@@ -67,9 +66,8 @@ func (api *API) CreateProject(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		respondWithJSON(w, http.StatusCreated, created)
 	case errors.Is(err, project.ErrInvalidProjectData), errors.Is(err, project.ErrGenreNotFound):
-		respondWithJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		respondWithError(w, http.StatusBadRequest, err.Error())
 	default:
-		log.Printf("create project: %v", err)
-		respondWithJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		respondWithInternalError(w, "create project", err)
 	}
 }

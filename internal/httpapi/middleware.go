@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 
 	"github.com/mint-tea-lover/indie-craft/internal/auth"
@@ -19,21 +18,17 @@ func (api *API) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		cookie, err := r.Cookie(SessionCookieName)
 		if err != nil {
-			respondWithJSON(w, http.StatusUnauthorized,
-				map[string]string{"error": "authentication required"})
+			respondWithError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 
 		user, err := api.auth.CurrentUser(r.Context(), cookie.Value)
 		if errors.Is(err, auth.ErrInvalidSession) {
-			respondWithJSON(w, http.StatusUnauthorized,
-				map[string]string{"error": "authentication required"})
+			respondWithError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 		if err != nil {
-			log.Printf("get current user: %v", err)
-			respondWithJSON(w, http.StatusInternalServerError,
-				map[string]string{"error": "internal server error"})
+			respondWithInternalError(w, "get current user", err)
 			return
 		}
 
