@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"errors"
-	"log"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -13,8 +13,7 @@ func (api *API) ListProjects(w http.ResponseWriter, r *http.Request) {
 	projects, err := api.projects.List(r.Context())
 
 	if err != nil {
-		log.Printf("list projects: %v", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		respondWithInternalError(w, "list projects", err)
 		return
 	}
 	respondWithJSON(w, http.StatusOK, projects)
@@ -24,19 +23,18 @@ func (api *API) GetProject(w http.ResponseWriter, r *http.Request) {
 	projectID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
 	if err != nil || projectID <= 0 {
-		w.WriteHeader(http.StatusBadRequest)
+		respondWithError(w, http.StatusBadRequest, "invalid project id")
 		return
 	}
 
 	item, err := api.projects.GetByID(r.Context(), projectID)
 
 	if errors.Is(err, project.ErrNotFound) {
-		w.WriteHeader(http.StatusNotFound)
+		respondWithError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	if err != nil {
-		log.Printf("get project by id=%v: %v", projectID, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		respondWithInternalError(w, fmt.Sprintf("get project by id=%d", projectID), err)
 		return
 	}
 	respondWithJSON(w, http.StatusOK, item)
