@@ -1,0 +1,52 @@
+package vacancy
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrProjectNotFound  = errors.New("project not found")
+	ErrPositionNotFound = errors.New("position not found")
+	ErrInvalidData      = errors.New("invalid vacancy data")
+)
+
+// NUMERIC(12, 2) allows up to ten integer digits and two fractional digits.
+var hourlyRatePattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$`)
+
+type CreateInput struct {
+	PositionID    int64
+	Description   string
+	HoursPerWeek  int16
+	HourlyRateRUB *string
+}
+
+type Repository interface {
+	Create(ctx context.Context, projectID, ownerID int64, input CreateInput) (Vacancy, error)
+}
+
+type Service struct {
+	repo Repository
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+func (s *Service) Create(ctx context.Context, projectID, ownerID int64, input CreateInput) (Vacancy, error) {
+	input.Description = strings.TrimSpace(input.Description)
+	switch {
+	case input.PositionID <= 0:
+		return Vacancy{}, fmt.Errorf("%w: position_id must be greater than 0", ErrInvalidData)
+	case input.Description == "" || strings.ContainsRune(input.Description, 0):
+		return Vacancy{}, fmt.Errorf("%w: description must be non-empty and contain no null bytes", ErrInvalidData)
+	case input.HoursPerWeek < 1 || input.HoursPerWeek > 168:
+		return Vacancy{}, fmt.Errorf("%w: hours_per_week must be between 1 and 168", ErrInvalidData)
+	case input.HourlyRateRUB != nil && !hourlyRatePattern.MatchString(*input.HourlyRateRUB):
+		return Vacancy{}, fmt.Errorf("%w: hourly_rate_rub must be between 0 and 9999999999.99 with at most two decimal places", ErrInvalidData)
+	}
+	return s.repo.Create(ctx, projectID, ownerID, input)
+}

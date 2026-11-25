@@ -14,6 +14,7 @@ import (
 	"github.com/mint-tea-lover/indie-craft/internal/httpapi"
 	"github.com/mint-tea-lover/indie-craft/internal/postgres"
 	"github.com/mint-tea-lover/indie-craft/internal/project"
+	"github.com/mint-tea-lover/indie-craft/internal/vacancy"
 )
 
 func main() {
@@ -60,7 +61,9 @@ func main() {
 	userRepo := postgres.NewUserRepository(pool)
 	sessionRepo := postgres.NewSessionRepository(pool)
 	authService := auth.NewService(userRepo, sessionRepo)
-	api := httpapi.New(projectService, authService, allowInsecureSessionCookie)
+	vacancyRepo := postgres.NewVacancyRepository(pool)
+	vacancyService := vacancy.NewService(vacancyRepo)
+	api := httpapi.New(projectService, vacancyService, authService, allowInsecureSessionCookie)
 
 	log.Fatal(http.ListenAndServe(addr, api.Routes()))
 }
