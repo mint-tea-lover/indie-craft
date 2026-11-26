@@ -19,6 +19,21 @@ func (api *API) ListProjects(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, projects)
 }
 
+func (api *API) ListMyProjects(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	projects, err := api.projects.ListByOwner(r.Context(), user.ID)
+	if err != nil {
+		respondWithInternalError(w, "list current user's projects", err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, projects)
+}
+
 func (api *API) GetProject(w http.ResponseWriter, r *http.Request) {
 	projectID, err := parseProjectID(r)
 

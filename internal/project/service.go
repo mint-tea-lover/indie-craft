@@ -16,6 +16,7 @@ var (
 
 type Repository interface {
 	List(ctx context.Context) ([]Project, error)
+	ListByOwner(ctx context.Context, ownerID int64) ([]Project, error)
 	GetByID(ctx context.Context, id int64) (Project, error)
 	Create(ctx context.Context, ownerID int64, input ProjectInput) (Project, error)
 	Update(ctx context.Context, projectID, ownerID int64, input UpdateInput) (Project, error)
@@ -44,6 +45,10 @@ func NewService(repo Repository) *Service {
 
 func (s *Service) List(ctx context.Context) ([]Project, error) {
 	return s.repo.List(ctx)
+}
+
+func (s *Service) ListByOwner(ctx context.Context, ownerID int64) ([]Project, error) {
+	return s.repo.ListByOwner(ctx, ownerID)
 }
 
 func (s *Service) GetByID(ctx context.Context, id int64) (Project, error) {

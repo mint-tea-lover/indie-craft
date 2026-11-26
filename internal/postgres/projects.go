@@ -23,8 +23,15 @@ func NewProjectRepository(pool *pgxpool.Pool) *ProjectRepository {
 func (repo *ProjectRepository) List(
 	ctx context.Context,
 ) ([]project.Project, error) {
-	rows, err := repo.pool.Query(ctx, "SELECT "+projectColumns+" FROM projects ORDER BY id")
+	return repo.list(ctx, "SELECT "+projectColumns+" FROM projects ORDER BY id")
+}
 
+func (repo *ProjectRepository) ListByOwner(ctx context.Context, ownerID int64) ([]project.Project, error) {
+	return repo.list(ctx, "SELECT "+projectColumns+" FROM projects WHERE owner_id = $1 ORDER BY id", ownerID)
+}
+
+func (repo *ProjectRepository) list(ctx context.Context, query string, args ...any) ([]project.Project, error) {
+	rows, err := repo.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
