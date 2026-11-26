@@ -23,6 +23,27 @@ func (api *API) ListProjectVacancies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	items, err := api.vacancies.ListOpenByProject(r.Context(), projectID)
+	respondWithVacancyList(w, items, err)
+}
+
+func (api *API) ListMyProjectVacancies(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	projectID, err := parseProjectID(r)
+	if err != nil || projectID <= 0 {
+		respondWithError(w, http.StatusBadRequest, "invalid project id")
+		return
+	}
+
+	items, err := api.vacancies.ListByOwnedProject(r.Context(), projectID, user.ID)
+	respondWithVacancyList(w, items, err)
+}
+
+func respondWithVacancyList(w http.ResponseWriter, items []vacancy.ListedVacancy, err error) {
 	switch {
 	case err == nil:
 		respondWithJSON(w, http.StatusOK, items)

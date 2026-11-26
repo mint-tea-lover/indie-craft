@@ -23,6 +23,10 @@ func (vacancyRepoFunc) ListOpenByProject(context.Context, int64) ([]vacancy.List
 	panic("unexpected vacancy list")
 }
 
+func (vacancyRepoFunc) ListByOwnedProject(context.Context, int64, int64) ([]vacancy.ListedVacancy, error) {
+	panic("unexpected owned vacancy list")
+}
+
 type vacancyListStub struct {
 	vacancy.Repository
 	list func(int64) ([]vacancy.ListedVacancy, error)
@@ -30,6 +34,60 @@ type vacancyListStub struct {
 
 func (s vacancyListStub) ListOpenByProject(_ context.Context, projectID int64) ([]vacancy.ListedVacancy, error) {
 	return s.list(projectID)
+}
+
+type ownedVacancyListStub struct {
+	vacancy.Repository
+	list func(projectID, ownerID int64) ([]vacancy.ListedVacancy, error)
+}
+
+func (s ownedVacancyListStub) ListByOwnedProject(_ context.Context, projectID, ownerID int64) ([]vacancy.ListedVacancy, error) {
+	return s.list(projectID, ownerID)
+}
+
+func TestListMyProjectVacancies(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		withSession bool
+		projectID   string
+		items       []vacancy.ListedVacancy
+		repoErr     error
+		wantCode    int
+	}{
+		{"closed vacancy", true, "7", []vacancy.ListedVacancy{{Vacancy: vacancy.Vacancy{ID: 8}, PositionName: "Художник"}}, nil, http.StatusOK},
+		{"no vacancies", true, "7", []vacancy.ListedVacancy{}, nil, http.StatusOK},
+		{"project not owned or missing", true, "7", nil, vacancy.ErrProjectNotFound, http.StatusNotFound},
+		{"no session", false, "7", nil, nil, http.StatusUnauthorized},
+		{"invalid id", true, "0", nil, nil, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := ownedVacancyListStub{list: func(projectID, ownerID int64) ([]vacancy.ListedVacancy, error) {
+				if !tc.withSession || tc.projectID != "7" || projectID != 7 || ownerID != 42 {
+					t.Fatalf("unexpected lookup for project %d and owner %d", projectID, ownerID)
+				}
+				return tc.items, tc.repoErr
+			}}
+			handler := httpapi.New(nil, vacancy.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			request := httptest.NewRequest(http.MethodGet, "/me/projects/"+tc.projectID+"/vacancies", nil)
+			if tc.withSession {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantCode, response.Body)
+			}
+			if tc.wantCode == http.StatusOK {
+				want, err := json.Marshal(tc.items)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if response.Body.String() != string(want) {
+					t.Fatalf("body = %s, want %s", response.Body, want)
+				}
+			}
+		})
+	}
 }
 
 func TestListProjectVacancies(t *testing.T) {
