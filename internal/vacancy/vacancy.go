@@ -12,3 +12,8 @@ type Vacancy struct {
 	IsOpen        bool      `json:"is_open"`
 	CreatedAt     time.Time `json:"created_at"`
 }
+
+type ListedVacancy struct {
+	Vacancy
+	PositionName string `json:"position_name"`
+}

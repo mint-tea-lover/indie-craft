@@ -19,6 +19,61 @@ func (f vacancyRepoFunc) Create(ctx context.Context, projectID, ownerID int64, i
 	return f(ctx, projectID, ownerID, input)
 }
 
+func (vacancyRepoFunc) ListOpenByProject(context.Context, int64) ([]vacancy.ListedVacancy, error) {
+	panic("unexpected vacancy list")
+}
+
+type vacancyListStub struct {
+	vacancy.Repository
+	list func(int64) ([]vacancy.ListedVacancy, error)
+}
+
+func (s vacancyListStub) ListOpenByProject(_ context.Context, projectID int64) ([]vacancy.ListedVacancy, error) {
+	return s.list(projectID)
+}
+
+func TestListProjectVacancies(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		id       string
+		items    []vacancy.ListedVacancy
+		err      error
+		wantCode int
+	}{
+		{"open vacancy", "7", []vacancy.ListedVacancy{{Vacancy: vacancy.Vacancy{ID: 8, IsOpen: true}, PositionName: "Художник"}}, nil, http.StatusOK},
+		{"empty project", "7", []vacancy.ListedVacancy{}, nil, http.StatusOK},
+		{"missing project", "7", nil, vacancy.ErrProjectNotFound, http.StatusNotFound},
+		{"invalid id", "0", nil, nil, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := vacancyListStub{list: func(id int64) ([]vacancy.ListedVacancy, error) {
+				if id != 7 {
+					t.Fatalf("unexpected project ID: %d", id)
+				}
+				return tc.items, tc.err
+			}}
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, false).Routes()
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects/"+tc.id+"/vacancies", nil))
+			if response.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantCode, response.Body)
+			}
+			if tc.wantCode == http.StatusOK {
+				want, err := json.Marshal(tc.items)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if response.Body.String() != string(want) {
+					t.Fatalf("body = %s, want %s", response.Body, want)
+				}
+				if len(tc.items) > 0 && !strings.Contains(response.Body.String(), `"position_name":"Художник"`) {
+					t.Fatal("missing position name")
+				}
+			}
+		})
+	}
+}
+
 func TestCreateVacancy(t *testing.T) {
 	const body = `{"position_id":3,"description":"  Draw sprites  ","hours_per_week":10,"hourly_rate_rub":1500.50}`
 	for _, tc := range []struct {

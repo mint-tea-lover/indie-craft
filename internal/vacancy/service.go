@@ -26,6 +26,7 @@ type CreateInput struct {
 
 type Repository interface {
 	Create(ctx context.Context, projectID, ownerID int64, input CreateInput) (Vacancy, error)
+	ListOpenByProject(ctx context.Context, projectID int64) ([]ListedVacancy, error)
 }
 
 type Service struct {
@@ -34,6 +35,10 @@ type Service struct {
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+func (s *Service) ListOpenByProject(ctx context.Context, projectID int64) ([]ListedVacancy, error) {
+	return s.repo.ListOpenByProject(ctx, projectID)
 }
 
 func (s *Service) Create(ctx context.Context, projectID, ownerID int64, input CreateInput) (Vacancy, error) {
