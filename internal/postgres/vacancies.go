@@ -28,7 +28,7 @@ func (repo *VacancyRepository) ListOpenByProject(ctx context.Context, projectID 
 	const query = listVacanciesSelect + `
 		LEFT JOIN vacancies AS v ON v.project_id = p.id AND v.is_open
 		LEFT JOIN positions AS pos ON pos.id = v.position_id
-		WHERE p.id = $1
+		WHERE p.id = $1 AND p.status <> 'archived'
 		ORDER BY v.id`
 	return repo.listByProject(ctx, projectID, query)
 }

@@ -23,7 +23,7 @@ func NewProjectRepository(pool *pgxpool.Pool) *ProjectRepository {
 func (repo *ProjectRepository) List(
 	ctx context.Context,
 ) ([]project.Project, error) {
-	return repo.list(ctx, "SELECT "+projectColumns+" FROM projects ORDER BY id")
+	return repo.list(ctx, "SELECT "+projectColumns+" FROM projects WHERE status <> 'archived' ORDER BY id")
 }
 
 func (repo *ProjectRepository) ListByOwner(ctx context.Context, ownerID int64) ([]project.Project, error) {
@@ -57,7 +57,7 @@ func (repo *ProjectRepository) GetByID(
 	id int64,
 ) (project.Project, error) {
 	row := repo.pool.QueryRow(ctx,
-		"SELECT "+projectColumns+" FROM projects WHERE id = $1",
+		"SELECT "+projectColumns+" FROM projects WHERE id = $1 AND status <> 'archived'",
 		id,
 	)
 	item, err := scanProject(row)
