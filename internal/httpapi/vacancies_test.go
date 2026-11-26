@@ -67,7 +67,7 @@ func TestListMyProjectVacancies(t *testing.T) {
 				}
 				return tc.items, tc.repoErr
 			}}
-			handler := httpapi.New(nil, vacancy.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
 			request := httptest.NewRequest(http.MethodGet, "/me/projects/"+tc.projectID+"/vacancies", nil)
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -110,7 +110,7 @@ func TestListProjectVacancies(t *testing.T) {
 				}
 				return tc.items, tc.err
 			}}
-			handler := httpapi.New(nil, vacancy.NewService(repo), nil, false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, false).Routes()
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects/"+tc.id+"/vacancies", nil))
 			if response.Code != tc.wantCode {
@@ -159,7 +159,7 @@ func TestCreateVacancy(t *testing.T) {
 				}
 				return vacancy.Vacancy{ID: 8, ProjectID: projectID, HourlyRateRUB: input.HourlyRateRUB}, tc.repoErr
 			})
-			handler := httpapi.New(nil, vacancy.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/projects/7/vacancies", strings.NewReader(tc.body))
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})

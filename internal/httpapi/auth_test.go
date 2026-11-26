@@ -28,7 +28,7 @@ func (*registrationRepo) FindCredentialsByUsername(context.Context, string) (int
 
 func TestLoginRejectsInvalidBody(t *testing.T) {
 	const validBody = `{"username":"daria","password":"a long password"}`
-	handler := httpapi.New(nil, nil, nil, false).Routes()
+	handler := httpapi.New(nil, nil, nil, nil, false).Routes()
 	for _, test := range []struct {
 		name string
 		body string
@@ -76,7 +76,7 @@ func TestRegisterRoute(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			repo := &registrationRepo{err: test.repoErr}
-			handler := httpapi.New(nil, nil, auth.NewService(repo, nil), false).Routes()
+			handler := httpapi.New(nil, nil, nil, auth.NewService(repo, nil), false).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/auth/register", strings.NewReader(test.body))
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)

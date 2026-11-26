@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	"github.com/mint-tea-lover/indie-craft/internal/application"
 	"github.com/mint-tea-lover/indie-craft/internal/auth"
 	"github.com/mint-tea-lover/indie-craft/internal/httpapi"
 	"github.com/mint-tea-lover/indie-craft/internal/postgres"
@@ -63,7 +64,9 @@ func main() {
 	authService := auth.NewService(userRepo, sessionRepo)
 	vacancyRepo := postgres.NewVacancyRepository(pool)
 	vacancyService := vacancy.NewService(vacancyRepo)
-	api := httpapi.New(projectService, vacancyService, authService, allowInsecureSessionCookie)
+	applicationRepo := postgres.NewApplicationRepository(pool)
+	applicationService := application.NewService(applicationRepo)
+	api := httpapi.New(projectService, vacancyService, applicationService, authService, allowInsecureSessionCookie)
 
 	log.Fatal(http.ListenAndServe(addr, api.Routes()))
 }

@@ -29,7 +29,7 @@ func (createProjectStub) Create(_ context.Context, ownerID int64, input project.
 }
 
 func TestCreateProjectReturnsCreatedProject(t *testing.T) {
-	api := httpapi.New(project.NewService(createProjectStub{}), nil, auth.NewService(nil, activeSessionStub{}), false)
+	api := httpapi.New(project.NewService(createProjectStub{}), nil, nil, auth.NewService(nil, activeSessionStub{}), false)
 	request := httptest.NewRequest(http.MethodPost, "/projects",
 		strings.NewReader(`{"name":"  New game  ","description":"A platformer","genre_id":3}`))
 	request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -88,7 +88,7 @@ func TestUpdateProject(t *testing.T) {
 				}
 				return project.Project{ID: projectID, OwnerID: ownerID, Name: *input.Name, Description: "Original description", GenreID: 3}, nil
 			}}
-			api := httpapi.New(project.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false)
+			api := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false)
 			request := httptest.NewRequest(http.MethodPatch, "/projects/7", strings.NewReader(tc.body))
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -128,7 +128,7 @@ func TestUpdateProjectStatus(t *testing.T) {
 				}
 				return project.Project{ID: projectID, OwnerID: ownerID, Status: status}, nil
 			}}
-			api := httpapi.New(project.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false)
+			api := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false)
 			body := strings.NewReader(`{"status":"` + string(status) + `"}`)
 			request := httptest.NewRequest(http.MethodPatch, "/projects/7", body)
 			request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})

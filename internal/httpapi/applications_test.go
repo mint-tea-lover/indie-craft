@@ -1,0 +1,75 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mint-tea-lover/indie-craft/internal/application"
+	"github.com/mint-tea-lover/indie-craft/internal/auth"
+	"github.com/mint-tea-lover/indie-craft/internal/httpapi"
+)
+
+type applicationRepoFunc func(vacancyID, userID int64, message *string) (application.Application, error)
+
+func (f applicationRepoFunc) Create(_ context.Context, vacancyID, userID int64, message *string) (application.Application, error) {
+	return f(vacancyID, userID, message)
+}
+
+func TestCreateApplication(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		body       string
+		noSession  bool
+		repoErr    error
+		wantStatus int
+	}{
+		{name: "with message", body: `{"message":"  I can help  "}`, wantStatus: http.StatusCreated},
+		{name: "without message", body: `{}`, wantStatus: http.StatusCreated},
+		{name: "duplicate", body: `{}`, repoErr: application.ErrAlreadyApplied, wantStatus: http.StatusConflict},
+		{name: "unavailable", body: `{}`, repoErr: application.ErrVacancyUnavailable, wantStatus: http.StatusNotFound},
+		{name: "no session", body: `{}`, noSession: true, wantStatus: http.StatusUnauthorized},
+		{name: "invalid message", body: `{"message":"a\u0000b"}`, wantStatus: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := applicationRepoFunc(func(vacancyID, userID int64, message *string) (application.Application, error) {
+				if tc.noSession || tc.wantStatus == http.StatusBadRequest {
+					t.Fatal("invalid request reached the repository")
+				}
+				if vacancyID != 7 || userID != 42 {
+					t.Fatalf("unexpected vacancy %d or user %d", vacancyID, userID)
+				}
+				if tc.body == `{}` && message != nil {
+					t.Fatal("expected no message")
+				}
+				if tc.body != `{}` && (message == nil || *message != "I can help") {
+					t.Fatal("expected a trimmed message")
+				}
+				return application.Application{ID: 8, VacancyID: vacancyID, UserID: userID, Status: "pending", Message: message}, tc.repoErr
+			})
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			request := httptest.NewRequest(http.MethodPost, "/vacancies/7/applications", strings.NewReader(tc.body))
+			if !tc.noSession {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantStatus, response.Body)
+			}
+			if tc.wantStatus == http.StatusCreated {
+				var got application.Application
+				if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got.ID != 8 || got.UserID != 42 || got.VacancyID != 7 || got.Status != "pending" {
+					t.Fatalf("unexpected application: %+v", got)
+				}
+			}
+		})
+	}
+}
