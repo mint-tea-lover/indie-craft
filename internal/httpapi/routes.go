@@ -18,6 +18,7 @@ func (api *API) Routes() http.Handler {
 	mux.HandleFunc("POST /projects/{id}/vacancies", api.requireAuth(api.CreateVacancy))
 	mux.HandleFunc("GET /projects/{id}/vacancies", api.ListProjectVacancies)
 	mux.HandleFunc("POST /vacancies/{id}/applications", api.requireAuth(api.CreateApplication))
+	mux.HandleFunc("GET /vacancies/{id}/applications", api.requireAuth(api.ListVacancyApplications))
 
 	return mux
 }

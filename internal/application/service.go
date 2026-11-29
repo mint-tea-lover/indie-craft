@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 )
 
 var (
@@ -13,18 +12,9 @@ var (
 	ErrInvalidMessage     = errors.New("message must not contain null bytes")
 )
 
-type Application struct {
-	ID        int64     `json:"id"`
-	UserID    int64     `json:"user_id"`
-	VacancyID int64     `json:"vacancy_id"`
-	Status    string    `json:"status"`
-	Message   *string   `json:"message"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
 type Repository interface {
 	Create(ctx context.Context, vacancyID, userID int64, message *string) (Application, error)
+	ListByOwnedVacancy(ctx context.Context, vacancyID, ownerID int64) ([]ListedApplication, error)
 }
 
 type Service struct {
@@ -33,6 +23,10 @@ type Service struct {
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+func (s *Service) ListByOwnedVacancy(ctx context.Context, vacancyID, ownerID int64) ([]ListedApplication, error) {
+	return s.repo.ListByOwnedVacancy(ctx, vacancyID, ownerID)
 }
 
 func (s *Service) Create(ctx context.Context, vacancyID, userID int64, message string) (Application, error) {

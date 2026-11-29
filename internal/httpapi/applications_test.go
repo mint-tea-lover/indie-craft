@@ -19,6 +19,65 @@ func (f applicationRepoFunc) Create(_ context.Context, vacancyID, userID int64, 
 	return f(vacancyID, userID, message)
 }
 
+func (applicationRepoFunc) ListByOwnedVacancy(context.Context, int64, int64) ([]application.ListedApplication, error) {
+	panic("unexpected list of applications")
+}
+
+type applicationListStub struct {
+	application.Repository
+	list func(vacancyID, ownerID int64) ([]application.ListedApplication, error)
+}
+
+func (s applicationListStub) ListByOwnedVacancy(_ context.Context, vacancyID, ownerID int64) ([]application.ListedApplication, error) {
+	return s.list(vacancyID, ownerID)
+}
+
+func TestListVacancyApplications(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		withSession bool
+		items       []application.ListedApplication
+		repoErr     error
+		wantStatus  int
+	}{
+		{"with applications", true, []application.ListedApplication{{
+			Application:   application.Application{ID: 8, UserID: 43, VacancyID: 7, Status: "pending"},
+			ApplicantName: "Maria", ApplicantUsername: "maria_dev",
+		}}, nil, http.StatusOK},
+		{"empty", true, []application.ListedApplication{}, nil, http.StatusOK},
+		{"vacancy not owned or missing", true, nil, application.ErrVacancyUnavailable, http.StatusNotFound},
+		{"no session", false, nil, nil, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := applicationListStub{list: func(vacancyID, ownerID int64) ([]application.ListedApplication, error) {
+				if !tc.withSession || vacancyID != 7 || ownerID != 42 {
+					t.Fatalf("unexpected lookup for vacancy %d and owner %d", vacancyID, ownerID)
+				}
+				return tc.items, tc.repoErr
+			}}
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			request := httptest.NewRequest(http.MethodGet, "/vacancies/7/applications", nil)
+			if tc.withSession {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantStatus, response.Body)
+			}
+			if tc.wantStatus == http.StatusOK {
+				want, err := json.Marshal(tc.items)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if response.Body.String() != string(want) {
+					t.Fatalf("body = %s, want %s", response.Body, want)
+				}
+			}
+		})
+	}
+}
+
 func TestCreateApplication(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
