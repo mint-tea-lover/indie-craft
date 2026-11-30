@@ -2,6 +2,12 @@ package application
 
 import "time"
 
+const (
+	StatusPending  = "pending"
+	StatusAccepted = "accepted"
+	StatusRejected = "rejected"
+)
+
 type Application struct {
 	ID        int64     `json:"id"`
 	UserID    int64     `json:"user_id"`

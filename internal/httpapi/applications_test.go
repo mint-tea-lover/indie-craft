@@ -23,6 +23,68 @@ func (applicationRepoFunc) ListByOwnedVacancy(context.Context, int64, int64) ([]
 	panic("unexpected list of applications")
 }
 
+func (applicationRepoFunc) Review(context.Context, int64, int64, string) (application.Application, error) {
+	panic("unexpected review of application")
+}
+
+type applicationReviewStub struct {
+	application.Repository
+	review func(applicationID, ownerID int64, status string) (application.Application, error)
+}
+
+func (s applicationReviewStub) Review(_ context.Context, applicationID, ownerID int64, status string) (application.Application, error) {
+	return s.review(applicationID, ownerID, status)
+}
+
+func TestReviewApplication(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    string
+		noSession bool
+		repoErr   error
+		wantCode  int
+	}{
+		{"accept", application.StatusAccepted, false, nil, http.StatusOK},
+		{"reject", application.StatusRejected, false, nil, http.StatusOK},
+		{"invalid status", application.StatusPending, false, nil, http.StatusBadRequest},
+		{"not owned", application.StatusAccepted, false, application.ErrNotFound, http.StatusNotFound},
+		{"already reviewed", application.StatusRejected, false, application.ErrNotPending, http.StatusConflict},
+		{"already a member", application.StatusAccepted, false, application.ErrAlreadyMember, http.StatusConflict},
+		{"no session", application.StatusAccepted, true, nil, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := applicationReviewStub{review: func(applicationID, ownerID int64, status string) (application.Application, error) {
+				if tc.noSession || tc.wantCode == http.StatusBadRequest {
+					t.Fatal("invalid request reached the repository")
+				}
+				if applicationID != 8 || ownerID != 42 || status != tc.status {
+					t.Fatalf("unexpected review for application %d, owner %d, status %q", applicationID, ownerID, status)
+				}
+				return application.Application{ID: applicationID, Status: status}, tc.repoErr
+			}}
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			request := httptest.NewRequest(http.MethodPatch, "/applications/8", strings.NewReader(`{"status":"`+tc.status+`"}`))
+			if !tc.noSession {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantCode, response.Body)
+			}
+			if tc.wantCode == http.StatusOK {
+				var got application.Application
+				if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got.ID != 8 || got.Status != tc.status {
+					t.Fatalf("unexpected reviewed application: %+v", got)
+				}
+			}
+		})
+	}
+}
+
 type applicationListStub struct {
 	application.Repository
 	list func(vacancyID, ownerID int64) ([]application.ListedApplication, error)

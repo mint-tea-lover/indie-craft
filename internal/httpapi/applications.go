@@ -8,6 +8,42 @@ import (
 	"github.com/mint-tea-lover/indie-craft/internal/application"
 )
 
+func (api *API) ReviewApplication(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	applicationID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || applicationID <= 0 {
+		respondWithError(w, http.StatusBadRequest, "invalid application id")
+		return
+	}
+
+	var request struct {
+		Status string `json:"status"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		respondWithBodyError(w, err)
+		return
+	}
+
+	reviewed, err := api.applications.Review(r.Context(), applicationID, user.ID, request.Status)
+	switch {
+	case err == nil:
+		respondWithJSON(w, http.StatusOK, reviewed)
+	case errors.Is(err, application.ErrNotFound):
+		respondWithError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, application.ErrInvalidDecision):
+		respondWithError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, application.ErrNotPending), errors.Is(err, application.ErrAlreadyMember):
+		respondWithError(w, http.StatusConflict, err.Error())
+	default:
+		respondWithInternalError(w, "review application", err)
+	}
+}
+
 func (api *API) ListVacancyApplications(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUserFromContext(r.Context())
 	if !ok {
