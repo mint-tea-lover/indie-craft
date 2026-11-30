@@ -30,6 +30,8 @@ type Service struct {
 type UserRepository interface {
 	CreateUser(ctx context.Context, name, username, email, passwordHash string) (int64, error)
 	FindCredentialsByUsername(ctx context.Context, username string) (userID int64, passwordHash string, err error)
+	GetProfile(ctx context.Context, userID int64) (Profile, error)
+	UpdateProfile(ctx context.Context, userID int64, input UpdateProfileInput) (Profile, error)
 }
 
 type SessionStorage interface {
@@ -57,12 +59,12 @@ type CurrentUser struct {
 
 func (s *Service) Register(ctx context.Context, input RegisterInput) (int64, error) {
 	name := strings.TrimSpace(input.Name)
-	if name == "" || utf8.RuneCountInString(name) > 100 || strings.ContainsRune(name, 0) {
+	if !validProfileText(name, 100) {
 		return 0, fmt.Errorf("%w: name must contain 1 to 100 characters and no null bytes", ErrInvalidRegistration)
 	}
 
-	username := strings.ToLower(strings.TrimSpace(input.Username))
-	if username == "" || utf8.RuneCountInString(username) > 50 || strings.ContainsRune(username, 0) {
+	username := normalizeUsername(input.Username)
+	if !validProfileText(username, 50) {
 		return 0, fmt.Errorf("%w: username must contain 1 to 50 characters and no null bytes", ErrInvalidRegistration)
 	}
 
@@ -93,7 +95,7 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (int64, err
 func (s *Service) Login(ctx context.Context, username, password string) (string, time.Time, error) {
 	const sessionTTL = 24 * time.Hour
 
-	normalizedUsername := strings.ToLower(strings.TrimSpace(username))
+	normalizedUsername := normalizeUsername(username)
 	userID, passwordHash, err := s.repo.FindCredentialsByUsername(ctx, normalizedUsername)
 	if errors.Is(err, ErrUserNotFound) {
 		return "", time.Time{}, ErrInvalidCredentials

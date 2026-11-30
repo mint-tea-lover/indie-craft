@@ -83,7 +83,45 @@ func (api *API) Me(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	respondWithJSON(w, http.StatusOK, user)
+	profile, err := api.auth.GetProfile(r.Context(), user.ID)
+	respondWithProfile(w, profile, err)
+}
+
+func (api *API) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	var request struct {
+		Name     *string `json:"name"`
+		Username *string `json:"username"`
+		Bio      *string `json:"bio"`
+		SkillIDs []int64 `json:"skill_ids"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		respondWithBodyError(w, err)
+		return
+	}
+
+	profile, err := api.auth.UpdateProfile(r.Context(), user.ID, auth.UpdateProfileInput(request))
+	respondWithProfile(w, profile, err)
+}
+
+func respondWithProfile(w http.ResponseWriter, profile auth.Profile, err error) {
+	switch {
+	case err == nil:
+		respondWithJSON(w, http.StatusOK, profile)
+	case errors.Is(err, auth.ErrUserNotFound):
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+	case errors.Is(err, auth.ErrInvalidProfile), errors.Is(err, auth.ErrSkillNotFound):
+		respondWithError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, auth.ErrUsernameTaken):
+		respondWithError(w, http.StatusConflict, err.Error())
+	default:
+		respondWithInternalError(w, "access current user profile", err)
+	}
 }
 
 func (api *API) Logout(w http.ResponseWriter, r *http.Request) {

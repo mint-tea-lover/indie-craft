@@ -172,6 +172,7 @@ func TestLogoutReturnsStorageError(t *testing.T) {
 
 // Repository stubs for the service tests above.
 type userStub struct {
+	UserRepository
 	create       func(context.Context, string, string, string, string) (int64, error)
 	passwordHash string
 	lookupErr    error

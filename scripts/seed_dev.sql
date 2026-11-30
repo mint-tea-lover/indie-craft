@@ -1,3 +1,15 @@
+INSERT INTO skills (name)
+VALUES
+    ('Go'),
+    ('Unity'),
+    ('Unreal Engine'),
+    ('Blender'),
+    ('Aseprite'),
+    ('Пиксель-арт'),
+    ('C++'),
+    ('Java')
+ON CONFLICT (name) DO NOTHING;
+
 WITH new_genre AS (
     INSERT INTO genres (name)
     VALUES ('Платформер')
