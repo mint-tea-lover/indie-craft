@@ -23,6 +23,60 @@ func (applicationRepoFunc) ListByOwnedVacancy(context.Context, int64, int64) ([]
 	panic("unexpected list of applications")
 }
 
+func (applicationRepoFunc) ListByApplicant(context.Context, int64) ([]application.Application, error) {
+	panic("unexpected list of outgoing applications")
+}
+
+type applicantListStub struct {
+	application.Repository
+	list func(userID int64) ([]application.Application, error)
+}
+
+func (stub applicantListStub) ListByApplicant(_ context.Context, userID int64) ([]application.Application, error) {
+	return stub.list(userID)
+}
+
+func TestListMyApplications(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		withSession bool
+		items       []application.Application
+		wantStatus  int
+	}{
+		{"sent applications", true, []application.Application{{ID: 8, UserID: 42, VacancyID: 7, Status: application.StatusAccepted}}, http.StatusOK},
+		{"empty list", true, []application.Application{}, http.StatusOK},
+		{"no session", false, nil, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := applicantListStub{list: func(userID int64) ([]application.Application, error) {
+				if !tc.withSession || userID != 42 {
+					t.Fatalf("unexpected lookup for applicant %d", userID)
+				}
+				return tc.items, nil
+			}}
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			request := httptest.NewRequest(http.MethodGet, "/me/applications?user_id=99", nil)
+			if tc.withSession {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantStatus, response.Body)
+			}
+			if tc.wantStatus == http.StatusOK {
+				want, err := json.Marshal(tc.items)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if response.Body.String() != string(want) {
+					t.Fatalf("body = %s, want %s", response.Body, want)
+				}
+			}
+		})
+	}
+}
+
 func (applicationRepoFunc) Review(context.Context, int64, int64, string) (application.Application, error) {
 	panic("unexpected review of application")
 }

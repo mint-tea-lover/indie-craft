@@ -8,6 +8,21 @@ import (
 	"github.com/mint-tea-lover/indie-craft/internal/application"
 )
 
+func (api *API) ListMyApplications(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	items, err := api.applications.ListByApplicant(r.Context(), user.ID)
+	if err != nil {
+		respondWithInternalError(w, "list current user's applications", err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, items)
+}
+
 func (api *API) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUserFromContext(r.Context())
 	if !ok {

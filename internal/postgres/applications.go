@@ -19,6 +19,33 @@ func NewApplicationRepository(pool *pgxpool.Pool) *ApplicationRepository {
 	return &ApplicationRepository{pool: pool}
 }
 
+func (repo *ApplicationRepository) ListByApplicant(ctx context.Context, userID int64) ([]application.Application, error) {
+	const query = `
+		SELECT id, user_id, vacancy_id, status::text, message, created_at, updated_at
+		FROM applications
+		WHERE user_id = $1
+		ORDER BY id DESC`
+
+	rows, err := repo.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]application.Application, 0)
+	for rows.Next() {
+		item, err := scanApplication(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 func (repo *ApplicationRepository) ListByOwnedVacancy(ctx context.Context, vacancyID, ownerID int64) ([]application.ListedApplication, error) {
 	const query = `
 		SELECT a.id, a.user_id, a.status::text, a.message, a.created_at, a.updated_at,

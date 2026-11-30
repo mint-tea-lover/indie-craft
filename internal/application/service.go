@@ -19,6 +19,7 @@ var (
 type Repository interface {
 	Create(ctx context.Context, vacancyID, userID int64, message *string) (Application, error)
 	ListByOwnedVacancy(ctx context.Context, vacancyID, ownerID int64) ([]ListedApplication, error)
+	ListByApplicant(ctx context.Context, userID int64) ([]Application, error)
 	Review(ctx context.Context, applicationID, ownerID int64, status string) (Application, error)
 }
 
@@ -41,6 +42,10 @@ func (s *Service) Review(ctx context.Context, applicationID, ownerID int64, stat
 
 func (s *Service) ListByOwnedVacancy(ctx context.Context, vacancyID, ownerID int64) ([]ListedApplication, error) {
 	return s.repo.ListByOwnedVacancy(ctx, vacancyID, ownerID)
+}
+
+func (s *Service) ListByApplicant(ctx context.Context, userID int64) ([]Application, error) {
+	return s.repo.ListByApplicant(ctx, userID)
 }
 
 func (s *Service) Create(ctx context.Context, vacancyID, userID int64, message string) (Application, error) {
