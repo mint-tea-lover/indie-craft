@@ -15,6 +15,16 @@ type createVacancyRequest struct {
 	HourlyRateRUB *json.Number `json:"hourly_rate_rub"`
 }
 
+func (api *API) ListOpenVacancies(w http.ResponseWriter, r *http.Request) {
+	items, err := api.vacancies.ListOpen(r.Context())
+	if err != nil {
+		respondWithInternalError(w, "list open vacancies", err)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, items)
+}
+
 func (api *API) ListProjectVacancies(w http.ResponseWriter, r *http.Request) {
 	projectID, err := parseProjectID(r)
 	if err != nil || projectID <= 0 {

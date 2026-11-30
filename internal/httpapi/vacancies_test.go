@@ -19,12 +19,56 @@ func (f vacancyRepoFunc) Create(ctx context.Context, projectID, ownerID int64, i
 	return f(ctx, projectID, ownerID, input)
 }
 
+func (vacancyRepoFunc) ListOpen(context.Context) ([]vacancy.ListedVacancy, error) {
+	panic("unexpected open vacancy list")
+}
+
 func (vacancyRepoFunc) ListOpenByProject(context.Context, int64) ([]vacancy.ListedVacancy, error) {
 	panic("unexpected vacancy list")
 }
 
 func (vacancyRepoFunc) ListByOwnedProject(context.Context, int64, int64) ([]vacancy.ListedVacancy, error) {
 	panic("unexpected owned vacancy list")
+}
+
+type openVacancyListStub struct {
+	vacancy.Repository
+	items []vacancy.ListedVacancy
+}
+
+func (s openVacancyListStub) ListOpen(context.Context) ([]vacancy.ListedVacancy, error) {
+	return s.items, nil
+}
+
+func TestListOpenVacancies(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		items []vacancy.ListedVacancy
+	}{
+		{"empty catalog", []vacancy.ListedVacancy{}},
+		{"vacancies from different projects", []vacancy.ListedVacancy{
+			{Vacancy: vacancy.Vacancy{ID: 8, ProjectID: 3, IsOpen: true}, PositionName: "Artist"},
+			{Vacancy: vacancy.Vacancy{ID: 7, ProjectID: 2, IsOpen: true}, PositionName: "Designer"},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := openVacancyListStub{items: tc.items}
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, false).Routes()
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/vacancies", nil))
+
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d: %s", response.Code, http.StatusOK, response.Body)
+			}
+			want, err := json.Marshal(tc.items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.Body.String() != string(want) {
+				t.Fatalf("body = %s, want %s", response.Body, want)
+			}
+		})
+	}
 }
 
 type vacancyListStub struct {

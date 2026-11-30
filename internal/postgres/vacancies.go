@@ -19,10 +19,30 @@ func NewVacancyRepository(pool *pgxpool.Pool) *VacancyRepository {
 	return &VacancyRepository{pool: pool}
 }
 
-const listVacanciesSelect = `
-		SELECT v.id, v.position_id, pos.name, v.description, v.hours_per_week,
-		       v.hourly_rate_rub::text, v.is_open, v.created_at
-		FROM projects AS p`
+const listedVacancyColumns = `v.id, v.position_id, pos.name, v.description, v.hours_per_week,
+		v.hourly_rate_rub::text, v.is_open, v.created_at`
+
+const listVacanciesSelect = `SELECT ` + listedVacancyColumns + ` FROM projects AS p`
+
+func (repo *VacancyRepository) ListOpen(ctx context.Context) ([]vacancy.ListedVacancy, error) {
+	const query = `SELECT ` + listedVacancyColumns + `, v.project_id
+		FROM vacancies AS v
+		JOIN projects AS p ON p.id = v.project_id
+		JOIN positions AS pos ON pos.id = v.position_id
+		WHERE v.is_open AND p.status <> 'archived'
+		ORDER BY v.id DESC`
+	rows, err := repo.pool.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (vacancy.ListedVacancy, error) {
+		var item vacancy.ListedVacancy
+		err := row.Scan(&item.ID, &item.PositionID, &item.PositionName, &item.Description,
+			&item.HoursPerWeek, &item.HourlyRateRUB, &item.IsOpen, &item.CreatedAt, &item.ProjectID)
+		return item, err
+	})
+}
 
 func (repo *VacancyRepository) ListOpenByProject(ctx context.Context, projectID int64) ([]vacancy.ListedVacancy, error) {
 	const query = listVacanciesSelect + `
