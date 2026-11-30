@@ -43,7 +43,27 @@ func (api *API) GetProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	item, err := api.projects.GetByID(r.Context(), projectID)
+	respondWithProject(w, item, err, projectID)
+}
 
+func (api *API) GetMyProject(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	projectID, err := parseProjectID(r)
+	if err != nil || projectID <= 0 {
+		respondWithError(w, http.StatusBadRequest, "invalid project id")
+		return
+	}
+
+	item, err := api.projects.GetByOwner(r.Context(), projectID, user.ID)
+	respondWithProject(w, item, err, projectID)
+}
+
+func respondWithProject(w http.ResponseWriter, item project.Project, err error, projectID int64) {
 	if errors.Is(err, project.ErrNotFound) {
 		respondWithError(w, http.StatusNotFound, "project not found")
 		return

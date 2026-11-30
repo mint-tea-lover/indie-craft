@@ -60,6 +60,18 @@ func (repo *ProjectRepository) GetByID(
 		"SELECT "+projectColumns+" FROM projects WHERE id = $1 AND status <> 'archived'",
 		id,
 	)
+	return scanProjectOrNotFound(row)
+}
+
+func (repo *ProjectRepository) GetByOwner(ctx context.Context, projectID, ownerID int64) (project.Project, error) {
+	row := repo.pool.QueryRow(ctx,
+		"SELECT "+projectColumns+" FROM projects WHERE id = $1 AND owner_id = $2",
+		projectID, ownerID,
+	)
+	return scanProjectOrNotFound(row)
+}
+
+func scanProjectOrNotFound(row pgx.Row) (project.Project, error) {
 	item, err := scanProject(row)
 
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -92,10 +104,7 @@ func (repo *ProjectRepository) Update(ctx context.Context, projectID, ownerID in
 		RETURNING ` + projectColumns
 
 	row := repo.pool.QueryRow(ctx, query, projectID, ownerID, input.Name, input.Description, input.GenreID, input.Status)
-	updated, err := scanProject(row)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return project.Project{}, project.ErrNotFound
-	}
+	updated, err := scanProjectOrNotFound(row)
 	return updated, projectWriteError(err)
 }
 

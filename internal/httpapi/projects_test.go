@@ -21,6 +21,73 @@ func (activeSessionStub) FindActiveUserByTokenHash(context.Context, string) (aut
 
 type createProjectStub struct{ project.Repository }
 
+type ownedProjectStub struct {
+	project.Repository
+	get func(projectID, ownerID int64) (project.Project, error)
+}
+
+func (stub ownedProjectStub) GetByOwner(_ context.Context, projectID, ownerID int64) (project.Project, error) {
+	return stub.get(projectID, ownerID)
+}
+
+func TestGetMyArchivedProject(t *testing.T) {
+	repo := ownedProjectStub{get: func(projectID, ownerID int64) (project.Project, error) {
+		if ownerID != 42 {
+			t.Fatalf("owner ID = %d, want 42", ownerID)
+		}
+		if projectID != 7 {
+			return project.Project{}, project.ErrNotFound
+		}
+		return project.Project{ID: 7, OwnerID: ownerID, Status: project.StatusArchived}, nil
+	}}
+	handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+	for _, tc := range []struct {
+		path       string
+		withCookie bool
+		wantStatus int
+	}{
+		{"/me/projects/7", true, http.StatusOK},
+		{"/me/projects/8", true, http.StatusNotFound},
+		{"/me/projects/7", false, http.StatusUnauthorized},
+	} {
+		request := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		if tc.withCookie {
+			request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != tc.wantStatus {
+			t.Fatalf("GET %s: status = %d, want %d", tc.path, response.Code, tc.wantStatus)
+		}
+		if tc.wantStatus == http.StatusOK {
+			var got project.Project
+			if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got.ID != 7 || got.OwnerID != 42 || got.Status != project.StatusArchived {
+				t.Fatalf("unexpected project: %+v", got)
+			}
+		}
+	}
+}
+
+func TestUpdateMyProjectStatus(t *testing.T) {
+	repo := updateProjectStub{update: func(projectID, ownerID int64, input project.UpdateInput) (project.Project, error) {
+		if projectID != 7 || ownerID != 42 || input.Status == nil || *input.Status != project.StatusActive {
+			t.Fatal("expected status active for project 7 and owner 42")
+		}
+		return project.Project{ID: projectID, OwnerID: ownerID, Status: *input.Status}, nil
+	}}
+	handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+	request := httptest.NewRequest(http.MethodPatch, "/me/projects/7", strings.NewReader(`{"status":"active"}`))
+	request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", response.Code, response.Body)
+	}
+}
+
 type projectMembersStub struct {
 	project.Repository
 	list func(projectID, viewerID int64) ([]project.Member, error)
