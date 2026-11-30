@@ -55,6 +55,30 @@ func (api *API) GetProject(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, item)
 }
 
+func (api *API) ListProjectMembers(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	projectID, err := parseProjectID(r)
+	if err != nil || projectID <= 0 {
+		respondWithError(w, http.StatusBadRequest, "invalid project id")
+		return
+	}
+
+	members, err := api.projects.ListMembers(r.Context(), projectID, user.ID)
+	switch {
+	case err == nil:
+		respondWithJSON(w, http.StatusOK, members)
+	case errors.Is(err, project.ErrNotFound):
+		respondWithError(w, http.StatusNotFound, "project not found")
+	default:
+		respondWithInternalError(w, "list project members", err)
+	}
+}
+
 type createProjectRequest struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`

@@ -7,6 +7,7 @@ func (api *API) Routes() http.Handler {
 
 	mux.HandleFunc("GET /projects", api.ListProjects)
 	mux.HandleFunc("GET /projects/{id}", api.GetProject)
+	mux.HandleFunc("GET /projects/{id}/members", api.requireAuth(api.ListProjectMembers))
 	mux.HandleFunc("POST /projects", api.requireAuth(api.CreateProject))
 	mux.HandleFunc("POST /auth/register", api.Register)
 	mux.HandleFunc("POST /auth/login", api.Login)

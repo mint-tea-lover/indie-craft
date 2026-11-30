@@ -21,6 +21,58 @@ func (activeSessionStub) FindActiveUserByTokenHash(context.Context, string) (aut
 
 type createProjectStub struct{ project.Repository }
 
+type projectMembersStub struct {
+	project.Repository
+	list func(projectID, viewerID int64) ([]project.Member, error)
+}
+
+func (s projectMembersStub) ListMembers(_ context.Context, projectID, viewerID int64) ([]project.Member, error) {
+	return s.list(projectID, viewerID)
+}
+
+func TestListProjectMembers(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		withCookie bool
+		members    []project.Member
+		err        error
+		wantStatus int
+	}{
+		{"members", true, []project.Member{{UserID: 11, Username: "artist", PositionName: "Художник"}}, nil, http.StatusOK},
+		{"empty", true, []project.Member{}, nil, http.StatusOK},
+		{"not visible", true, nil, project.ErrNotFound, http.StatusNotFound},
+		{"no session", false, nil, nil, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := projectMembersStub{list: func(projectID, viewerID int64) ([]project.Member, error) {
+				if !tc.withCookie || projectID != 7 || viewerID != 42 {
+					t.Fatalf("unexpected member lookup for project %d and viewer %d", projectID, viewerID)
+				}
+				return tc.members, tc.err
+			}}
+			handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+			request := httptest.NewRequest(http.MethodGet, "/projects/7/members", nil)
+			if tc.withCookie {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantStatus, response.Body)
+			}
+			if tc.wantStatus == http.StatusOK {
+				want, err := json.Marshal(tc.members)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if response.Body.String() != string(want) {
+					t.Fatalf("body = %s, want %s", response.Body, want)
+				}
+			}
+		})
+	}
+}
+
 func (createProjectStub) Create(_ context.Context, ownerID int64, input project.ProjectInput) (project.Project, error) {
 	return project.Project{
 		ID: 7, OwnerID: ownerID, GenreID: input.GenreID,

@@ -22,3 +22,12 @@ type Project struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
+
+type Member struct {
+	UserID       int64     `json:"user_id"`
+	Name         string    `json:"name"`
+	Username     string    `json:"username"`
+	PositionID   int64     `json:"position_id"`
+	PositionName string    `json:"position_name"`
+	JoinedAt     time.Time `json:"joined_at"`
+}
