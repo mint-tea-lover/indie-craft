@@ -27,6 +27,8 @@ type CreateInput struct {
 }
 
 type OpenFilters struct {
+	SkillIDs        []int64
+	MatchUserID     *int64
 	PositionID      *int64
 	MinHoursPerWeek *int64
 	MaxHoursPerWeek *int64
@@ -58,6 +60,11 @@ func (s *Service) ListOpen(ctx context.Context, filters OpenFilters) ([]ListedVa
 		return nil, fmt.Errorf("%w: max_hours_per_week must be between 1 and 168", ErrInvalidData)
 	case minHours != nil && maxHours != nil && *minHours > *maxHours:
 		return nil, fmt.Errorf("%w: min_hours_per_week must not exceed max_hours_per_week", ErrInvalidData)
+	}
+	for _, id := range filters.SkillIDs {
+		if id <= 0 {
+			return nil, fmt.Errorf("%w: skill_ids must contain positive IDs", ErrInvalidData)
+		}
 	}
 	return s.repo.ListOpen(ctx, filters)
 }

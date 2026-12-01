@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/mint-tea-lover/indie-craft/internal/vacancy"
 )
@@ -51,6 +52,35 @@ func (api *API) ListOpenVacancies(w http.ResponseWriter, r *http.Request) {
 		*field.dest = &value
 	}
 
+	for _, value := range query["skill_ids"] {
+		for _, rawID := range strings.Split(value, ",") {
+			id, err := strconv.ParseInt(rawID, 10, 64)
+			if err != nil || id <= 0 {
+				respondWithError(w, http.StatusBadRequest, "skill_ids must contain positive integers")
+				return
+			}
+			filters.SkillIDs = append(filters.SkillIDs, id)
+		}
+	}
+
+	if values := query["match_my_skills"]; len(values) > 0 {
+		if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
+			respondWithError(w, http.StatusBadRequest, "match_my_skills must be true or false and provided once")
+			return
+		}
+		if values[0] == "true" {
+			api.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+				user, _ := currentUserFromContext(r.Context())
+				filters.MatchUserID = &user.ID
+				api.respondWithOpenVacancies(w, r, filters)
+			})(w, r)
+			return
+		}
+	}
+	api.respondWithOpenVacancies(w, r, filters)
+}
+
+func (api *API) respondWithOpenVacancies(w http.ResponseWriter, r *http.Request, filters vacancy.OpenFilters) {
 	items, err := api.vacancies.ListOpen(r.Context(), filters)
 	switch {
 	case err == nil:

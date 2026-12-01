@@ -21,5 +21,6 @@ type Vacancy struct {
 
 type ListedVacancy struct {
 	Vacancy
-	PositionName string `json:"position_name"`
+	PositionName  string  `json:"position_name"`
+	MatchedSkills []Skill `json:"matched_skills,omitempty"`
 }

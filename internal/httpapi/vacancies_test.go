@@ -71,12 +71,59 @@ func TestListOpenVacanciesRejectsInvalidFilters(t *testing.T) {
 		"min_hours_per_week=",
 		"max_hours_per_week=169",
 		"min_hours_per_week=10&max_hours_per_week=5",
+		"skill_ids=1,0",
+		"skill_ids=1,",
+		"match_my_skills=yes",
+		"match_my_skills=true&match_my_skills=false",
 	} {
 		t.Run(query, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/vacancies?"+query, nil))
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400: %s", response.Code, response.Body)
+			}
+		})
+	}
+}
+
+func TestListOpenVacanciesSkillFilters(t *testing.T) {
+	for _, tc := range []struct {
+		query    string
+		login    bool
+		wantUser bool
+		wantCode int
+	}{
+		{"skill_ids=2,5", false, false, http.StatusOK},
+		{"skill_ids=2&skill_ids=5&match_my_skills=true", true, true, http.StatusOK},
+		{"match_my_skills=true", false, false, http.StatusUnauthorized},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			var filters vacancy.OpenFilters
+			items := []vacancy.ListedVacancy{{MatchedSkills: []vacancy.Skill{{ID: 2, Name: "Blender"}}}}
+			repo := openVacancyListStub{items: items, filters: &filters}
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+			request := httptest.NewRequest(http.MethodGet, "/vacancies?"+tc.query, nil)
+			if tc.login {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantCode, response.Body)
+			}
+			if tc.wantCode != http.StatusOK {
+				return
+			}
+			if !slices.Equal(filters.SkillIDs, []int64{2, 5}) ||
+				(tc.wantUser && (filters.MatchUserID == nil || *filters.MatchUserID != 42)) ||
+				(!tc.wantUser && filters.MatchUserID != nil) {
+				t.Fatalf("unexpected skill filters: %+v", filters)
+			}
+			if !strings.Contains(response.Body.String(), `"matched_skills":[{"id":2,"name":"Blender"}]`) {
+				t.Fatalf("missing matched skills: %s", response.Body)
+			}
+			if tc.wantUser && response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("expected personalized response to be non-cacheable")
 			}
 		})
 	}

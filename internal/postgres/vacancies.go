@@ -32,16 +32,29 @@ const listedVacancyColumns = `v.id, v.position_id, pos.name, v.description, v.ho
 const listVacanciesSelect = `SELECT ` + listedVacancyColumns + ` FROM projects AS p`
 
 func (repo *VacancyRepository) ListOpen(ctx context.Context, filters vacancy.OpenFilters) ([]vacancy.ListedVacancy, error) {
-	const query = `SELECT ` + listedVacancyColumns + `, v.project_id
+	const query = `SELECT ` + listedVacancyColumns + `, v.project_id, matches.skills
 		FROM vacancies AS v
 		JOIN projects AS p ON p.id = v.project_id
 		JOIN positions AS pos ON pos.id = v.position_id
+		CROSS JOIN LATERAL (
+			SELECT count(*) AS skill_count,
+			       COALESCE(json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.id), '[]'::json) AS skills
+			FROM vacancy_skills AS vs
+			JOIN skills AS s ON s.id = vs.skill_id
+			WHERE vs.vacancy_id = v.id
+			  AND (vs.skill_id = ANY($4::bigint[]) OR EXISTS (
+				SELECT 1 FROM user_skills AS us
+				WHERE us.user_id = $5::bigint AND us.skill_id = vs.skill_id
+			  ))
+		) AS matches
 		WHERE v.is_open AND p.status <> 'archived'
 		  AND ($1::bigint IS NULL OR v.position_id = $1)
 		  AND ($2::bigint IS NULL OR v.hours_per_week >= $2)
 		  AND ($3::bigint IS NULL OR v.hours_per_week <= $3)
-		ORDER BY v.id DESC`
-	rows, err := repo.pool.Query(ctx, query, filters.PositionID, filters.MinHoursPerWeek, filters.MaxHoursPerWeek)
+		  AND ((COALESCE(cardinality($4::bigint[]), 0) = 0 AND $5::bigint IS NULL) OR matches.skill_count > 0)
+		ORDER BY matches.skill_count DESC, v.id DESC`
+	rows, err := repo.pool.Query(ctx, query, filters.PositionID, filters.MinHoursPerWeek, filters.MaxHoursPerWeek,
+		filters.SkillIDs, filters.MatchUserID)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +62,7 @@ func (repo *VacancyRepository) ListOpen(ctx context.Context, filters vacancy.Ope
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (vacancy.ListedVacancy, error) {
 		var item vacancy.ListedVacancy
 		err := row.Scan(&item.ID, &item.PositionID, &item.PositionName, &item.Description,
-			&item.HoursPerWeek, &item.HourlyRateRUB, &item.IsOpen, &item.CreatedAt, &item.Skills, &item.ProjectID)
+			&item.HoursPerWeek, &item.HourlyRateRUB, &item.IsOpen, &item.CreatedAt, &item.Skills, &item.ProjectID, &item.MatchedSkills)
 		return item, err
 	})
 }
