@@ -11,6 +11,7 @@ import (
 var (
 	ErrProjectNotFound  = errors.New("project not found")
 	ErrPositionNotFound = errors.New("position not found")
+	ErrSkillNotFound    = errors.New("skill not found")
 	ErrInvalidData      = errors.New("invalid vacancy data")
 )
 
@@ -22,6 +23,7 @@ type CreateInput struct {
 	Description   string
 	HoursPerWeek  int16
 	HourlyRateRUB *string
+	SkillIDs      []int64
 }
 
 type Repository interface {
@@ -62,6 +64,13 @@ func (s *Service) Create(ctx context.Context, projectID, ownerID int64, input Cr
 		return Vacancy{}, fmt.Errorf("%w: hours_per_week must be between 1 and 168", ErrInvalidData)
 	case input.HourlyRateRUB != nil && !hourlyRatePattern.MatchString(*input.HourlyRateRUB):
 		return Vacancy{}, fmt.Errorf("%w: hourly_rate_rub must be between 0 and 9999999999.99 with at most two decimal places", ErrInvalidData)
+	}
+	seen := make(map[int64]struct{}, len(input.SkillIDs))
+	for _, id := range input.SkillIDs {
+		if _, exists := seen[id]; id <= 0 || exists {
+			return Vacancy{}, fmt.Errorf("%w: skill_ids must contain unique positive IDs", ErrInvalidData)
+		}
+		seen[id] = struct{}{}
 	}
 	return s.repo.Create(ctx, projectID, ownerID, input)
 }

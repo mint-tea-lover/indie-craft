@@ -19,8 +19,15 @@ func NewVacancyRepository(pool *pgxpool.Pool) *VacancyRepository {
 	return &VacancyRepository{pool: pool}
 }
 
+const vacancySkills = `COALESCE((
+		SELECT json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.id)
+		FROM vacancy_skills AS vs
+		JOIN skills AS s ON s.id = vs.skill_id
+		WHERE vs.vacancy_id = v.id
+	), '[]'::json)`
+
 const listedVacancyColumns = `v.id, v.position_id, pos.name, v.description, v.hours_per_week,
-		v.hourly_rate_rub::text, v.is_open, v.created_at`
+		v.hourly_rate_rub::text, v.is_open, v.created_at, ` + vacancySkills
 
 const listVacanciesSelect = `SELECT ` + listedVacancyColumns + ` FROM projects AS p`
 
@@ -39,7 +46,7 @@ func (repo *VacancyRepository) ListOpen(ctx context.Context) ([]vacancy.ListedVa
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (vacancy.ListedVacancy, error) {
 		var item vacancy.ListedVacancy
 		err := row.Scan(&item.ID, &item.PositionID, &item.PositionName, &item.Description,
-			&item.HoursPerWeek, &item.HourlyRateRUB, &item.IsOpen, &item.CreatedAt, &item.ProjectID)
+			&item.HoursPerWeek, &item.HourlyRateRUB, &item.IsOpen, &item.CreatedAt, &item.Skills, &item.ProjectID)
 		return item, err
 	})
 }
@@ -79,8 +86,9 @@ func (repo *VacancyRepository) listByProject(ctx context.Context, projectID int6
 			hoursPerWeek                       *int16
 			isOpen                             *bool
 			createdAt                          *time.Time
+			skills                             []vacancy.Skill
 		)
-		if err := rows.Scan(&id, &positionID, &positionName, &description, &hoursPerWeek, &rateRUB, &isOpen, &createdAt); err != nil {
+		if err := rows.Scan(&id, &positionID, &positionName, &description, &hoursPerWeek, &rateRUB, &isOpen, &createdAt, &skills); err != nil {
 			return nil, err
 		}
 		// A project with no matching vacancies still yields one row.
@@ -91,6 +99,7 @@ func (repo *VacancyRepository) listByProject(ctx context.Context, projectID int6
 			Vacancy: vacancy.Vacancy{
 				ID: *id, ProjectID: projectID, PositionID: *positionID, Description: *description,
 				HoursPerWeek: *hoursPerWeek, HourlyRateRUB: rateRUB, IsOpen: *isOpen, CreatedAt: *createdAt,
+				Skills: skills,
 			},
 			PositionName: *positionName,
 		})
@@ -113,18 +122,40 @@ func (repo *VacancyRepository) Create(ctx context.Context, projectID, ownerID in
 		RETURNING id, project_id, position_id, description, hours_per_week,
 		          hourly_rate_rub::text, is_open, created_at`
 
-	var created vacancy.Vacancy
-	err := repo.pool.QueryRow(ctx, query, projectID, ownerID, input.PositionID,
-		input.Description, input.HoursPerWeek, input.HourlyRateRUB).Scan(
-		&created.ID, &created.ProjectID, &created.PositionID, &created.Description,
-		&created.HoursPerWeek, &created.HourlyRateRUB, &created.IsOpen, &created.CreatedAt,
-	)
+	const insertSkills = `
+		INSERT INTO vacancy_skills (vacancy_id, skill_id)
+		SELECT $1::bigint, skill_id FROM unnest($2::bigint[]) AS ids(skill_id)`
+	const selectSkills = `SELECT ` + vacancySkills + ` FROM vacancies AS v WHERE v.id = $1`
+
+	created := vacancy.Vacancy{Skills: []vacancy.Skill{}}
+	err := pgx.BeginFunc(ctx, repo.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, query, projectID, ownerID, input.PositionID,
+			input.Description, input.HoursPerWeek, input.HourlyRateRUB).Scan(
+			&created.ID, &created.ProjectID, &created.PositionID, &created.Description,
+			&created.HoursPerWeek, &created.HourlyRateRUB, &created.IsOpen, &created.CreatedAt,
+		)
+		if err != nil || len(input.SkillIDs) == 0 {
+			return err
+		}
+		if _, err := tx.Exec(ctx, insertSkills, created.ID, input.SkillIDs); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, selectSkills, created.ID).Scan(&created.Skills)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return vacancy.Vacancy{}, vacancy.ErrProjectNotFound
 	}
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "vacancies_position_id_fkey" {
-		return vacancy.Vacancy{}, vacancy.ErrPositionNotFound
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		switch pgErr.ConstraintName {
+		case "vacancies_position_id_fkey":
+			return vacancy.Vacancy{}, vacancy.ErrPositionNotFound
+		case "vacancy_skills_skill_id_fkey":
+			return vacancy.Vacancy{}, vacancy.ErrSkillNotFound
+		}
 	}
-	return created, err
+	if err != nil {
+		return vacancy.Vacancy{}, err
+	}
+	return created, nil
 }

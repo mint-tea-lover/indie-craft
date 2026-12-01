@@ -2,6 +2,11 @@ package vacancy
 
 import "time"
 
+type Skill struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
 type Vacancy struct {
 	ID            int64     `json:"id"`
 	ProjectID     int64     `json:"project_id"`
@@ -11,6 +16,7 @@ type Vacancy struct {
 	HourlyRateRUB *string   `json:"hourly_rate_rub"`
 	IsOpen        bool      `json:"is_open"`
 	CreatedAt     time.Time `json:"created_at"`
+	Skills        []Skill   `json:"skills"`
 }
 
 type ListedVacancy struct {

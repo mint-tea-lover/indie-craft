@@ -13,6 +13,7 @@ type createVacancyRequest struct {
 	Description   string       `json:"description"`
 	HoursPerWeek  int16        `json:"hours_per_week"`
 	HourlyRateRUB *json.Number `json:"hourly_rate_rub"`
+	SkillIDs      []int64      `json:"skill_ids"`
 }
 
 func (api *API) ListOpenVacancies(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +85,7 @@ func (api *API) CreateVacancy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	input := vacancy.CreateInput{
-		PositionID: request.PositionID, Description: request.Description, HoursPerWeek: request.HoursPerWeek,
+		PositionID: request.PositionID, Description: request.Description, HoursPerWeek: request.HoursPerWeek, SkillIDs: request.SkillIDs,
 	}
 	if request.HourlyRateRUB != nil {
 		rate := request.HourlyRateRUB.String()
@@ -97,7 +98,7 @@ func (api *API) CreateVacancy(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusCreated, created)
 	case errors.Is(err, vacancy.ErrProjectNotFound):
 		respondWithError(w, http.StatusNotFound, "project not found")
-	case errors.Is(err, vacancy.ErrInvalidData), errors.Is(err, vacancy.ErrPositionNotFound):
+	case errors.Is(err, vacancy.ErrInvalidData), errors.Is(err, vacancy.ErrPositionNotFound), errors.Is(err, vacancy.ErrSkillNotFound):
 		respondWithError(w, http.StatusBadRequest, err.Error())
 	default:
 		respondWithInternalError(w, "create vacancy", err)

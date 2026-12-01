@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,6 +179,7 @@ func TestListProjectVacancies(t *testing.T) {
 
 func TestCreateVacancy(t *testing.T) {
 	const body = `{"position_id":3,"description":"  Draw sprites  ","hours_per_week":10,"hourly_rate_rub":1500.50}`
+	const withSkills = `{"position_id":3,"description":"  Draw sprites  ","hours_per_week":10,"hourly_rate_rub":1500.50,"skill_ids":[2,5]}`
 	for _, tc := range []struct {
 		name        string
 		body        string
@@ -186,6 +188,9 @@ func TestCreateVacancy(t *testing.T) {
 		wantCode    int
 	}{
 		{"success", body, true, nil, http.StatusCreated},
+		{"with skills", withSkills, true, nil, http.StatusCreated},
+		{"unknown skill", withSkills, true, vacancy.ErrSkillNotFound, http.StatusBadRequest},
+		{"duplicate skill", strings.Replace(withSkills, "[2,5]", "[2,2]", 1), true, nil, http.StatusBadRequest},
 		{"no session", body, false, nil, http.StatusUnauthorized},
 		{"project not owned", body, true, vacancy.ErrProjectNotFound, http.StatusNotFound},
 		{"unknown position", body, true, vacancy.ErrPositionNotFound, http.StatusBadRequest},
@@ -201,7 +206,14 @@ func TestCreateVacancy(t *testing.T) {
 					input.HoursPerWeek != 10 || input.HourlyRateRUB == nil || *input.HourlyRateRUB != "1500.50" {
 					t.Fatal("unexpected vacancy input")
 				}
-				return vacancy.Vacancy{ID: 8, ProjectID: projectID, HourlyRateRUB: input.HourlyRateRUB}, tc.repoErr
+				skills := []vacancy.Skill{}
+				if tc.body == withSkills {
+					if !slices.Equal(input.SkillIDs, []int64{2, 5}) {
+						t.Fatalf("unexpected skill IDs: %v", input.SkillIDs)
+					}
+					skills = []vacancy.Skill{{ID: 2, Name: "Blender"}, {ID: 5, Name: "Пиксель-арт"}}
+				}
+				return vacancy.Vacancy{ID: 8, ProjectID: projectID, HourlyRateRUB: input.HourlyRateRUB, Skills: skills}, tc.repoErr
 			})
 			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/projects/7/vacancies", strings.NewReader(tc.body))
@@ -221,6 +233,13 @@ func TestCreateVacancy(t *testing.T) {
 				}
 				if created.ID != 8 || created.ProjectID != 7 || created.HourlyRateRUB == nil || *created.HourlyRateRUB != "1500.50" {
 					t.Fatalf("unexpected vacancy: %+v", created)
+				}
+				if tc.body == withSkills {
+					if len(created.Skills) != 2 || created.Skills[0].Name != "Blender" {
+						t.Fatalf("unexpected response skills: %v", created.Skills)
+					}
+				} else if created.Skills == nil || len(created.Skills) != 0 {
+					t.Fatalf("expected an empty skills array, got %v", created.Skills)
 				}
 			}
 		})
