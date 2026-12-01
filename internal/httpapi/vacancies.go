@@ -3,7 +3,10 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"github.com/mint-tea-lover/indie-craft/internal/vacancy"
 )
@@ -17,13 +20,46 @@ type createVacancyRequest struct {
 }
 
 func (api *API) ListOpenVacancies(w http.ResponseWriter, r *http.Request) {
-	items, err := api.vacancies.ListOpen(r.Context())
+	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		respondWithInternalError(w, "list open vacancies", err)
+		respondWithError(w, http.StatusBadRequest, "invalid query parameters")
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, items)
+	var filters vacancy.OpenFilters
+	for _, field := range []struct {
+		name string
+		dest **int64
+	}{
+		{"position_id", &filters.PositionID},
+		{"min_hours_per_week", &filters.MinHoursPerWeek},
+		{"max_hours_per_week", &filters.MaxHoursPerWeek},
+	} {
+		values := query[field.name]
+		if len(values) == 0 {
+			continue
+		}
+		if len(values) != 1 {
+			respondWithError(w, http.StatusBadRequest, fmt.Sprintf("%s must be provided once", field.name))
+			return
+		}
+		value, err := strconv.ParseInt(values[0], 10, 64)
+		if err != nil {
+			respondWithError(w, http.StatusBadRequest, fmt.Sprintf("%s must be an integer", field.name))
+			return
+		}
+		*field.dest = &value
+	}
+
+	items, err := api.vacancies.ListOpen(r.Context(), filters)
+	switch {
+	case err == nil:
+		respondWithJSON(w, http.StatusOK, items)
+	case errors.Is(err, vacancy.ErrInvalidData):
+		respondWithError(w, http.StatusBadRequest, err.Error())
+	default:
+		respondWithInternalError(w, "list open vacancies", err)
+	}
 }
 
 func (api *API) ListProjectVacancies(w http.ResponseWriter, r *http.Request) {

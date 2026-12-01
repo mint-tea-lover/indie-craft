@@ -26,9 +26,15 @@ type CreateInput struct {
 	SkillIDs      []int64
 }
 
+type OpenFilters struct {
+	PositionID      *int64
+	MinHoursPerWeek *int64
+	MaxHoursPerWeek *int64
+}
+
 type Repository interface {
 	Create(ctx context.Context, projectID, ownerID int64, input CreateInput) (Vacancy, error)
-	ListOpen(ctx context.Context) ([]ListedVacancy, error)
+	ListOpen(ctx context.Context, filters OpenFilters) ([]ListedVacancy, error)
 	ListOpenByProject(ctx context.Context, projectID int64) ([]ListedVacancy, error)
 	ListByOwnedProject(ctx context.Context, projectID, ownerID int64) ([]ListedVacancy, error)
 }
@@ -41,8 +47,19 @@ func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
 }
 
-func (s *Service) ListOpen(ctx context.Context) ([]ListedVacancy, error) {
-	return s.repo.ListOpen(ctx)
+func (s *Service) ListOpen(ctx context.Context, filters OpenFilters) ([]ListedVacancy, error) {
+	minHours, maxHours := filters.MinHoursPerWeek, filters.MaxHoursPerWeek
+	switch {
+	case filters.PositionID != nil && *filters.PositionID <= 0:
+		return nil, fmt.Errorf("%w: position_id must be greater than 0", ErrInvalidData)
+	case minHours != nil && (*minHours < 1 || *minHours > 168):
+		return nil, fmt.Errorf("%w: min_hours_per_week must be between 1 and 168", ErrInvalidData)
+	case maxHours != nil && (*maxHours < 1 || *maxHours > 168):
+		return nil, fmt.Errorf("%w: max_hours_per_week must be between 1 and 168", ErrInvalidData)
+	case minHours != nil && maxHours != nil && *minHours > *maxHours:
+		return nil, fmt.Errorf("%w: min_hours_per_week must not exceed max_hours_per_week", ErrInvalidData)
+	}
+	return s.repo.ListOpen(ctx, filters)
 }
 
 func (s *Service) ListOpenByProject(ctx context.Context, projectID int64) ([]ListedVacancy, error) {

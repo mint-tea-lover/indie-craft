@@ -20,7 +20,7 @@ func (f vacancyRepoFunc) Create(ctx context.Context, projectID, ownerID int64, i
 	return f(ctx, projectID, ownerID, input)
 }
 
-func (vacancyRepoFunc) ListOpen(context.Context) ([]vacancy.ListedVacancy, error) {
+func (vacancyRepoFunc) ListOpen(context.Context, vacancy.OpenFilters) ([]vacancy.ListedVacancy, error) {
 	panic("unexpected open vacancy list")
 }
 
@@ -34,11 +34,52 @@ func (vacancyRepoFunc) ListByOwnedProject(context.Context, int64, int64) ([]vaca
 
 type openVacancyListStub struct {
 	vacancy.Repository
-	items []vacancy.ListedVacancy
+	items   []vacancy.ListedVacancy
+	filters *vacancy.OpenFilters
 }
 
-func (s openVacancyListStub) ListOpen(context.Context) ([]vacancy.ListedVacancy, error) {
+func (s openVacancyListStub) ListOpen(_ context.Context, filters vacancy.OpenFilters) ([]vacancy.ListedVacancy, error) {
+	if s.filters != nil {
+		*s.filters = filters
+	}
 	return s.items, nil
+}
+
+func TestListOpenVacanciesFilters(t *testing.T) {
+	var filters vacancy.OpenFilters
+	repo := openVacancyListStub{items: []vacancy.ListedVacancy{}, filters: &filters}
+	handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, false).Routes()
+	request := httptest.NewRequest(http.MethodGet, "/vacancies?position_id=2&min_hours_per_week=5&max_hours_per_week=10", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", response.Code, response.Body)
+	}
+	if filters.PositionID == nil || *filters.PositionID != 2 ||
+		filters.MinHoursPerWeek == nil || *filters.MinHoursPerWeek != 5 ||
+		filters.MaxHoursPerWeek == nil || *filters.MaxHoursPerWeek != 10 {
+		t.Fatalf("unexpected filters: %+v", filters)
+	}
+}
+
+func TestListOpenVacanciesRejectsInvalidFilters(t *testing.T) {
+	handler := httpapi.New(nil, vacancy.NewService(nil), nil, nil, false).Routes()
+	for _, query := range []string{
+		"position_id=0",
+		"position_id=artist",
+		"position_id=1&position_id=2",
+		"min_hours_per_week=",
+		"max_hours_per_week=169",
+		"min_hours_per_week=10&max_hours_per_week=5",
+	} {
+		t.Run(query, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/vacancies?"+query, nil))
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", response.Code, response.Body)
+			}
+		})
+	}
 }
 
 func TestListOpenVacancies(t *testing.T) {

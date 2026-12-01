@@ -31,14 +31,17 @@ const listedVacancyColumns = `v.id, v.position_id, pos.name, v.description, v.ho
 
 const listVacanciesSelect = `SELECT ` + listedVacancyColumns + ` FROM projects AS p`
 
-func (repo *VacancyRepository) ListOpen(ctx context.Context) ([]vacancy.ListedVacancy, error) {
+func (repo *VacancyRepository) ListOpen(ctx context.Context, filters vacancy.OpenFilters) ([]vacancy.ListedVacancy, error) {
 	const query = `SELECT ` + listedVacancyColumns + `, v.project_id
 		FROM vacancies AS v
 		JOIN projects AS p ON p.id = v.project_id
 		JOIN positions AS pos ON pos.id = v.position_id
 		WHERE v.is_open AND p.status <> 'archived'
+		  AND ($1::bigint IS NULL OR v.position_id = $1)
+		  AND ($2::bigint IS NULL OR v.hours_per_week >= $2)
+		  AND ($3::bigint IS NULL OR v.hours_per_week <= $3)
 		ORDER BY v.id DESC`
-	rows, err := repo.pool.Query(ctx, query)
+	rows, err := repo.pool.Query(ctx, query, filters.PositionID, filters.MinHoursPerWeek, filters.MaxHoursPerWeek)
 	if err != nil {
 		return nil, err
 	}
