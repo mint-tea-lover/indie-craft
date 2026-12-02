@@ -57,7 +57,7 @@ func TestUpdateMe(t *testing.T) {
 				}
 				return auth.Profile{CurrentUser: auth.CurrentUser{ID: userID}, Skills: []auth.Skill{}}, tc.err
 			}}
-			handler := httpapi.New(nil, nil, nil, auth.NewService(repo, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, nil, nil, auth.NewService(repo, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodPatch, "/me", strings.NewReader(tc.body))
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -97,7 +97,7 @@ func (*registrationRepo) FindCredentialsByUsername(context.Context, string) (int
 
 func TestLoginRejectsInvalidBody(t *testing.T) {
 	const validBody = `{"username":"daria","password":"a long password"}`
-	handler := httpapi.New(nil, nil, nil, nil, false).Routes()
+	handler := httpapi.New(nil, nil, nil, nil, nil, false).Routes()
 	for _, test := range []struct {
 		name string
 		body string
@@ -145,7 +145,7 @@ func TestRegisterRoute(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			repo := &registrationRepo{err: test.repoErr}
-			handler := httpapi.New(nil, nil, nil, auth.NewService(repo, nil), false).Routes()
+			handler := httpapi.New(nil, nil, nil, auth.NewService(repo, nil), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/auth/register", strings.NewReader(test.body))
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)

@@ -66,7 +66,8 @@ func main() {
 	vacancyService := vacancy.NewService(vacancyRepo)
 	applicationRepo := postgres.NewApplicationRepository(pool)
 	applicationService := application.NewService(applicationRepo)
-	api := httpapi.New(projectService, vacancyService, applicationService, authService, allowInsecureSessionCookie)
+	catalogRepo := postgres.NewCatalogRepository(pool)
+	api := httpapi.New(projectService, vacancyService, applicationService, authService, catalogRepo, allowInsecureSessionCookie)
 
 	log.Fatal(http.ListenAndServe(addr, api.Routes()))
 }

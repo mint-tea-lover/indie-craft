@@ -5,6 +5,10 @@ import "net/http"
 func (api *API) Routes() http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("GET /positions", api.ListPositions)
+	mux.HandleFunc("GET /skills", api.ListSkills)
+	mux.HandleFunc("GET /genres", api.ListGenres)
+
 	mux.HandleFunc("GET /projects", api.ListProjects)
 	mux.HandleFunc("GET /projects/{id}", api.GetProject)
 	mux.HandleFunc("GET /projects/{id}/members", api.requireAuth(api.ListProjectMembers))

@@ -40,7 +40,7 @@ func TestGetMyArchivedProject(t *testing.T) {
 		}
 		return project.Project{ID: 7, OwnerID: ownerID, Status: project.StatusArchived}, nil
 	}}
-	handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+	handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 	for _, tc := range []struct {
 		path       string
 		withCookie bool
@@ -78,7 +78,7 @@ func TestUpdateMyProjectStatus(t *testing.T) {
 		}
 		return project.Project{ID: projectID, OwnerID: ownerID, Status: *input.Status}, nil
 	}}
-	handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+	handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 	request := httptest.NewRequest(http.MethodPatch, "/me/projects/7", strings.NewReader(`{"status":"active"}`))
 	request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
 	response := httptest.NewRecorder()
@@ -117,7 +117,7 @@ func TestListProjectMembers(t *testing.T) {
 				}
 				return tc.members, tc.err
 			}}
-			handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodGet, "/projects/7/members", nil)
 			if tc.withCookie {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -148,7 +148,7 @@ func (createProjectStub) Create(_ context.Context, ownerID int64, input project.
 }
 
 func TestCreateProjectReturnsCreatedProject(t *testing.T) {
-	api := httpapi.New(project.NewService(createProjectStub{}), nil, nil, auth.NewService(nil, activeSessionStub{}), false)
+	api := httpapi.New(project.NewService(createProjectStub{}), nil, nil, auth.NewService(nil, activeSessionStub{}), nil, false)
 	request := httptest.NewRequest(http.MethodPost, "/projects",
 		strings.NewReader(`{"name":"  New game  ","description":"A platformer","genre_id":3}`))
 	request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -207,7 +207,7 @@ func TestUpdateProject(t *testing.T) {
 				}
 				return project.Project{ID: projectID, OwnerID: ownerID, Name: *input.Name, Description: "Original description", GenreID: 3}, nil
 			}}
-			api := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false)
+			api := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), nil, false)
 			request := httptest.NewRequest(http.MethodPatch, "/projects/7", strings.NewReader(tc.body))
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -247,7 +247,7 @@ func TestUpdateProjectStatus(t *testing.T) {
 				}
 				return project.Project{ID: projectID, OwnerID: ownerID, Status: status}, nil
 			}}
-			api := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), false)
+			api := httpapi.New(project.NewService(repo), nil, nil, auth.NewService(nil, activeSessionStub{}), nil, false)
 			body := strings.NewReader(`{"status":"` + string(status) + `"}`)
 			request := httptest.NewRequest(http.MethodPatch, "/projects/7", body)
 			request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})

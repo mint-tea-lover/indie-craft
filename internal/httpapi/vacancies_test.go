@@ -48,7 +48,7 @@ func (s openVacancyListStub) ListOpen(_ context.Context, filters vacancy.OpenFil
 func TestListOpenVacanciesFilters(t *testing.T) {
 	var filters vacancy.OpenFilters
 	repo := openVacancyListStub{items: []vacancy.ListedVacancy{}, filters: &filters}
-	handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, false).Routes()
+	handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, nil, false).Routes()
 	request := httptest.NewRequest(http.MethodGet, "/vacancies?position_id=2&min_hours_per_week=5&max_hours_per_week=10", nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -63,7 +63,7 @@ func TestListOpenVacanciesFilters(t *testing.T) {
 }
 
 func TestListOpenVacanciesRejectsInvalidFilters(t *testing.T) {
-	handler := httpapi.New(nil, vacancy.NewService(nil), nil, nil, false).Routes()
+	handler := httpapi.New(nil, vacancy.NewService(nil), nil, nil, nil, false).Routes()
 	for _, query := range []string{
 		"position_id=0",
 		"position_id=artist",
@@ -101,7 +101,7 @@ func TestListOpenVacanciesSkillFilters(t *testing.T) {
 			var filters vacancy.OpenFilters
 			items := []vacancy.ListedVacancy{{MatchedSkills: []vacancy.Skill{{ID: 2, Name: "Blender"}}}}
 			repo := openVacancyListStub{items: items, filters: &filters}
-			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodGet, "/vacancies?"+tc.query, nil)
 			if tc.login {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -142,7 +142,7 @@ func TestListOpenVacancies(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := openVacancyListStub{items: tc.items}
-			handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, nil, false).Routes()
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/vacancies", nil))
 
@@ -200,7 +200,7 @@ func TestListMyProjectVacancies(t *testing.T) {
 				}
 				return tc.items, tc.repoErr
 			}}
-			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodGet, "/me/projects/"+tc.projectID+"/vacancies", nil)
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -243,7 +243,7 @@ func TestListProjectVacancies(t *testing.T) {
 				}
 				return tc.items, tc.err
 			}}
-			handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, nil, nil, false).Routes()
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects/"+tc.id+"/vacancies", nil))
 			if response.Code != tc.wantCode {
@@ -303,7 +303,7 @@ func TestCreateVacancy(t *testing.T) {
 				}
 				return vacancy.Vacancy{ID: 8, ProjectID: projectID, HourlyRateRUB: input.HourlyRateRUB, Skills: skills}, tc.repoErr
 			})
-			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/projects/7/vacancies", strings.NewReader(tc.body))
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})

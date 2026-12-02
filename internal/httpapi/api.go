@@ -12,15 +12,17 @@ type API struct {
 	vacancies                  *vacancy.Service
 	applications               *application.Service
 	auth                       *auth.Service
+	catalog                    CatalogReader
 	allowInsecureSessionCookie bool
 }
 
-func New(projects *project.Service, vacancies *vacancy.Service, applications *application.Service, authService *auth.Service, allowInsecureSessionCookie bool) *API {
+func New(projects *project.Service, vacancies *vacancy.Service, applications *application.Service, authService *auth.Service, catalog CatalogReader, allowInsecureSessionCookie bool) *API {
 	return &API{
 		projects:                   projects,
 		vacancies:                  vacancies,
 		applications:               applications,
 		auth:                       authService,
+		catalog:                    catalog,
 		allowInsecureSessionCookie: allowInsecureSessionCookie,
 	}
 }

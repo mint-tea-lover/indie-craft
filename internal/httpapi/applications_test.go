@@ -54,7 +54,7 @@ func TestListMyApplications(t *testing.T) {
 				}
 				return tc.items, nil
 			}}
-			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodGet, "/me/applications?user_id=99", nil)
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -116,7 +116,7 @@ func TestReviewApplication(t *testing.T) {
 				}
 				return application.Application{ID: applicationID, Status: status}, tc.repoErr
 			}}
-			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodPatch, "/applications/8", strings.NewReader(`{"status":"`+tc.status+`"}`))
 			if !tc.noSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -171,7 +171,7 @@ func TestListVacancyApplications(t *testing.T) {
 				}
 				return tc.items, tc.repoErr
 			}}
-			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodGet, "/vacancies/7/applications", nil)
 			if tc.withSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
@@ -225,7 +225,7 @@ func TestCreateApplication(t *testing.T) {
 				}
 				return application.Application{ID: 8, VacancyID: vacancyID, UserID: userID, Status: "pending", Message: message}, tc.repoErr
 			})
-			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), false).Routes()
+			handler := httpapi.New(nil, nil, application.NewService(repo), auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
 			request := httptest.NewRequest(http.MethodPost, "/vacancies/7/applications", strings.NewReader(tc.body))
 			if !tc.noSession {
 				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
