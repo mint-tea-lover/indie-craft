@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: indie_craft
+      POSTGRES_USER: indie_craft_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-indie_craft_dev}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "indie_craft_app", "-d", "indie_craft"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    image: ghcr.io/pressly/goose:v3.30.1
+    command: ["up"]
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: &database_url "host=db port=5432 user=indie_craft_app dbname=indie_craft sslmode=disable"
+      PGPASSWORD: ${POSTGRES_PASSWORD:-indie_craft_dev}
+    volumes:
+      - ./migrations:/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment:
+      PORT: "8080"
+      BIND_HOST: "0.0.0.0"
+      ALLOW_INSECURE_SESSION_COOKIE: "true"
+      DATABASE_URL: *database_url
+      PGPASSWORD: ${POSTGRES_PASSWORD:-indie_craft_dev}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:

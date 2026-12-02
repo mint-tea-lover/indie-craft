@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"net"
 	"net/http"
 	"os"
 
@@ -51,10 +52,11 @@ func main() {
 	}
 
 	allowInsecureSessionCookie := os.Getenv("ALLOW_INSECURE_SESSION_COOKIE") == "true"
-	addr := ":" + portString
-	if allowInsecureSessionCookie {
-		addr = "localhost:" + portString
+	bindHost := os.Getenv("BIND_HOST")
+	if bindHost == "" && allowInsecureSessionCookie {
+		bindHost = "localhost"
 	}
+	addr := net.JoinHostPort(bindHost, portString)
 	log.Printf("Listening on %s", addr)
 
 	projectRepo := postgres.NewProjectRepository(pool)
