@@ -5,6 +5,9 @@ import "net/http"
 func (api *API) Routes() http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("GET /docs/{$}", serveSwagger)
+	mux.HandleFunc("GET /openapi.yaml", serveOpenAPI)
+
 	mux.HandleFunc("GET /positions", api.ListPositions)
 	mux.HandleFunc("GET /skills", api.ListSkills)
 	mux.HandleFunc("GET /genres", api.ListGenres)

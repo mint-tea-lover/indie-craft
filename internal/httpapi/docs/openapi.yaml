@@ -1,0 +1,723 @@
+components:
+  responses:
+    Error400:
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+      description: Некорректный запрос или данные
+    Error401:
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+      description: Нет действующей сессии или неверные учётные данные
+    Error404:
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+      description: Ресурс не найден или недоступен
+    Error409:
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+      description: Конфликт с текущим состоянием
+    Error413:
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+      description: Тело запроса превышает 8 КиБ
+    Error500:
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+      description: Внутренняя ошибка сервера
+  schemas:
+    Application:
+      properties:
+        created_at: { format: date-time, type: string }
+        id: { format: int64, minimum: 1, type: integer }
+        message: { nullable: true, type: string }
+        status: { enum: [pending, accepted, rejected, withdrawn], type: string }
+        updated_at: { format: date-time, type: string }
+        user_id: { format: int64, minimum: 1, type: integer }
+        vacancy_id: { format: int64, minimum: 1, type: integer }
+      required: [id, user_id, vacancy_id, status, message, created_at, updated_at]
+      type: object
+
+    CatalogItem:
+      properties:
+        id: { format: int64, minimum: 1, type: integer }
+        name: { maxLength: 100, minLength: 1, type: string }
+      required: [id, name]
+      type: object
+
+    CreateApplication:
+      additionalProperties: false
+      properties: { message: { example: Могу помочь с графикой., type: string } }
+      type: object
+
+    CreateProject:
+      additionalProperties: false
+      properties:
+        description: { example: Платформер про котенка с суперсилами, maxLength: 1000, minLength: 1, type: string }
+        genre_id: { example: 1, format: int64, minimum: 1, type: integer }
+        name: { example: TURBO KITTY 3000, maxLength: 150, minLength: 1, type: string }
+      required: [name, description, genre_id]
+      type: object
+
+    CreateVacancy:
+      additionalProperties: false
+      properties:
+        description: { example: Ищем художника для спрайтов, minLength: 1, type: string }
+        hourly_rate_rub: { example: 500, maximum: 9999999999.99, minimum: 0, multipleOf: 0.01, nullable: true, type: number }
+        hours_per_week: { example: 8, maximum: 168, minimum: 1, type: integer }
+        position_id: { example: 1, format: int64, minimum: 1, type: integer }
+        skill_ids: { example: [1, 2], items: { format: int64, minimum: 1, type: integer }, type: array, uniqueItems: true }
+      required: [position_id, description, hours_per_week]
+      type: object
+
+    CreatedUser:
+      properties: { id: { format: int64, minimum: 1, type: integer } }
+      required: [id]
+      type: object
+
+    Error:
+      properties: { error: { example: authentication required, type: string } }
+      required: [error]
+      type: object
+
+    ListedApplication:
+      allOf:
+        - { $ref: "#/components/schemas/Application" }
+        - properties: { applicant_name: { type: string }, applicant_username: { type: string } }
+          required: [applicant_name, applicant_username]
+          type: object
+
+    ListedVacancy:
+      allOf:
+        - { $ref: "#/components/schemas/Vacancy" }
+        - properties:
+            matched_skills:
+              description: Возвращается при подборе по навыкам.
+              items: { $ref: "#/components/schemas/CatalogItem" }
+              type: array
+            position_name: { type: string }
+          required: [position_name]
+          type: object
+
+    Login:
+      additionalProperties: false
+      properties:
+        password: { example: demo-only-password-123, format: password, type: string, writeOnly: true }
+        username: { example: demo_creator, type: string }
+      required: [username, password]
+      type: object
+
+    Member:
+      properties:
+        joined_at: { format: date-time, type: string }
+        name: { maxLength: 100, minLength: 1, type: string }
+        position_id: { format: int64, minimum: 1, type: integer }
+        position_name: { type: string }
+        user_id: { format: int64, minimum: 1, type: integer }
+        username: { maxLength: 50, minLength: 1, type: string }
+      required: [user_id, name, username, position_id, position_name, joined_at]
+      type: object
+
+    Profile:
+      properties:
+        bio: { nullable: true, type: string }
+        id: { format: int64, minimum: 1, type: integer }
+        name: { maxLength: 100, minLength: 1, type: string }
+        skills: { items: { $ref: "#/components/schemas/CatalogItem" }, type: array }
+        username: { maxLength: 50, minLength: 1, type: string }
+      required: [id, name, username, bio, skills]
+      type: object
+
+    Project:
+      properties:
+        created_at: { format: date-time, type: string }
+        description: { example: Платформер про котенка с суперсилами, maxLength: 1000, minLength: 1, type: string }
+        genre_id: { example: 1, format: int64, minimum: 1, type: integer }
+        id: { format: int64, minimum: 1, type: integer }
+        name: { example: TURBO KITTY 3000, maxLength: 150, minLength: 1, type: string }
+        owner_id: { format: int64, minimum: 1, type: integer }
+        status: { $ref: "#/components/schemas/ProjectStatus" }
+        updated_at: { format: date-time, type: string }
+      required: [id, owner_id, name, description, genre_id, status, created_at, updated_at]
+      type: object
+
+    ProjectStatus: { enum: [active, completed, archived], type: string }
+
+    Register:
+      additionalProperties: false
+      properties:
+        email: { example: "creator@example.com", format: email, maxLength: 254, type: string }
+        name: { example: Demo Creator, maxLength: 100, minLength: 1, type: string }
+        password:
+          example: demo-password-123
+          format: password
+          maxLength: 128
+          minLength: 15
+          type: string
+          writeOnly: true
+        username: { example: demo_creator, maxLength: 50, minLength: 1, type: string }
+      required: [name, username, email, password]
+      type: object
+
+    ReviewApplication:
+      additionalProperties: false
+      properties: { status: { enum: [accepted, rejected], example: accepted, type: string } }
+      required: [status]
+      type: object
+
+    UpdateProfile:
+      additionalProperties: false
+      properties:
+        bio:
+          description: Пустая строка очищает описание.
+          maxLength: 2000
+          type: string
+        name: { maxLength: 100, minLength: 1, type: string }
+        skill_ids:
+          description: Заменяет список навыков. Пустой массив очищает его.
+          example: [1, 2]
+          items: { format: int64, minimum: 1, type: integer }
+          type: array
+          uniqueItems: true
+        username: { maxLength: 50, minLength: 1, type: string }
+      type: object
+
+    UpdateProject:
+      additionalProperties: false
+      properties:
+        description: { example: Платформер про котенка с суперсилами, maxLength: 1000, minLength: 1, type: string }
+        genre_id: { example: 1, format: int64, minimum: 1, type: integer }
+        name: { example: TURBO KITTY 3000, maxLength: 150, minLength: 1, type: string }
+        status: { $ref: "#/components/schemas/ProjectStatus" }
+      type: object
+
+    UpdateVacancy:
+      additionalProperties: false
+      properties:
+        description: { example: Ищем художника для спрайтов, minLength: 1, type: string }
+        hourly_rate_rub:
+          description: null убирает ставку.
+          example: 500
+          maximum: 9999999999.99
+          minimum: 0
+          multipleOf: 0.01
+          nullable: true
+          type: number
+        hours_per_week: { example: 8, maximum: 168, minimum: 1, type: integer }
+        is_open: { type: boolean }
+        position_id: { example: 1, format: int64, minimum: 1, type: integer }
+        skill_ids:
+          description: Заменяет список навыков. Пустой массив очищает его.
+          example: [1, 2]
+          items: { format: int64, minimum: 1, type: integer }
+          type: array
+          uniqueItems: true
+      type: object
+
+    Vacancy:
+      properties:
+        created_at: { format: date-time, type: string }
+        description: { minLength: 1, type: string }
+        hourly_rate_rub:
+          description: "Десятичная ставка в рублях за час, представленная строкой."
+          example: "500.00"
+          nullable: true
+          type: string
+        hours_per_week: { maximum: 168, minimum: 1, type: integer }
+        id: { format: int64, minimum: 1, type: integer }
+        is_open: { type: boolean }
+        position_id: { format: int64, minimum: 1, type: integer }
+        project_id: { format: int64, minimum: 1, type: integer }
+        skills: { items: { $ref: "#/components/schemas/CatalogItem" }, type: array }
+      required: [id, project_id, position_id, description, hours_per_week, hourly_rate_rub, is_open, created_at, skills]
+      type: object
+  securitySchemes: { sessionCookie: { in: cookie, name: session_token, type: apiKey } }
+
+info:
+  description: API для поиска команды и участия в инди-игровых проектах.
+  title: Indie Craft API
+  version: "1.0.0"
+
+openapi: "3.0.4"
+
+tags:
+  - name: Сессии
+  - name: Профиль
+  - name: Справочники
+  - name: Проекты
+  - name: Вакансии
+  - name: Отклики
+
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/Register" } } }
+        required: true
+      responses:
+        "201":
+          content: { application/json: { schema: { $ref: "#/components/schemas/CreatedUser" } } }
+          description: Ресурс создан
+        "400": { $ref: "#/components/responses/Error400" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Зарегистрироваться
+      tags: [Сессии]
+
+  /auth/login:
+    post:
+      description: Выполните запрос в Swagger UI на том же сервере. Браузер сохранит cookie и отправит её с последующими запросами.
+      operationId: login
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/Login" } } }
+        required: true
+      responses:
+        "204":
+          description: Операция выполнена
+          headers: { Set-Cookie: { description: Устанавливает HttpOnly cookie session_token., schema: { type: string } } }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Войти в аккаунт
+      tags: [Сессии]
+
+  /auth/logout:
+    post:
+      description: Удаляет текущую сессию. Без сессии также возвращает 204.
+      operationId: logout
+      responses:
+        "204":
+          description: Операция выполнена
+          headers: { Set-Cookie: { description: Очищает cookie session_token., schema: { type: string } } }
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Выйти из аккаунта
+      tags: [Сессии]
+
+  /me:
+    get:
+      operationId: getMe
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } }
+          description: Успешный ответ
+        "401": { $ref: "#/components/responses/Error401" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Получить свой профиль
+      tags: [Профиль]
+    patch:
+      operationId: updateMe
+      requestBody:
+        content:
+          application/json:
+            example: { bio: Рисую спрайты, skill_ids: [1, 2] }
+            schema: { $ref: "#/components/schemas/UpdateProfile" }
+        required: true
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Обновить свой профиль
+      tags: [Профиль]
+
+  /positions:
+    get:
+      operationId: listPositions
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/CatalogItem" }, type: array } } }
+          description: Успешный ответ
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Получить специальности
+      tags: [Справочники]
+
+  /skills:
+    get:
+      operationId: listSkills
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/CatalogItem" }, type: array } } }
+          description: Успешный ответ
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Получить навыки
+      tags: [Справочники]
+
+  /genres:
+    get:
+      operationId: listGenres
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/CatalogItem" }, type: array } } }
+          description: Успешный ответ
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Получить жанры
+      tags: [Справочники]
+
+  /projects:
+    get:
+      operationId: listProjects
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/Project" }, type: array } } }
+          description: Успешный ответ
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Получить публичные проекты
+      tags: [Проекты]
+    post:
+      operationId: createProject
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/CreateProject" } } }
+        required: true
+      responses:
+        "201":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } }
+          description: Ресурс создан
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Создать проект
+      tags: [Проекты]
+
+  "/projects/{id}":
+    get:
+      operationId: getProject
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Получить публичный проект
+      tags: [Проекты]
+    parameters:
+      - description: ID проекта
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+    patch:
+      operationId: updateProject
+      requestBody:
+        content:
+          application/json:
+            example: { status: archived }
+            schema: { $ref: "#/components/schemas/UpdateProject" }
+        required: true
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Обновить проект владельцем
+      tags: [Проекты]
+
+  /me/projects:
+    get:
+      operationId: listMyProjects
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/Project" }, type: array } } }
+          description: Успешный ответ
+        "401": { $ref: "#/components/responses/Error401" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: "Получить свои проекты, включая архивные"
+      tags: [Проекты]
+
+  "/me/projects/{id}":
+    get:
+      operationId: getMyProject
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: "Получить свой проект, включая архивный"
+      tags: [Проекты]
+    parameters:
+      - description: ID проекта
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+    patch:
+      operationId: updateMyProject
+      requestBody:
+        content:
+          application/json:
+            example: { status: active }
+            schema: { $ref: "#/components/schemas/UpdateProject" }
+        required: true
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Обновить свой проект
+      tags: [Проекты]
+
+  "/projects/{id}/members":
+    get:
+      description: Доступно владельцу и участникам команды. Для архивного проекта доступ есть только у владельца.
+      operationId: listProjectMembers
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/Member" }, type: array } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Получить состав команды
+      tags: [Проекты]
+    parameters:
+      - description: ID проекта
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+
+  /vacancies:
+    get:
+      description: "При подборе требуется хотя бы одно совпадение. Вакансии сортируются по числу совпадений, затем по убыванию ID. Если указать skill_ids и match_my_skills=true вместе, учитывается объединение обоих списков. Для match_my_skills=true нужна действующая сессия."
+      operationId: listOpenVacancies
+      parameters:
+        - description: ID специальности.
+          in: query
+          name: position_id
+          schema: { format: int64, minimum: 1, type: integer }
+        - description: Минимум часов в неделю включительно.
+          in: query
+          name: min_hours_per_week
+          schema: { maximum: 168, minimum: 1, type: integer }
+        - description: Максимум часов в неделю включительно.
+          in: query
+          name: max_hours_per_week
+          schema: { maximum: 168, minimum: 1, type: integer }
+        - description: "ID навыков через запятую, например 1,2."
+          explode: false
+          in: query
+          name: skill_ids
+          schema: { items: { format: int64, minimum: 1, type: integer }, type: array }
+          style: form
+        - description: Подобрать по навыкам из профиля. При true нужен вход.
+          in: query
+          name: match_my_skills
+          schema: { type: boolean }
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/ListedVacancy" }, type: array } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security:
+        - {}
+        - { sessionCookie: [] }
+      summary: Найти открытые вакансии
+      tags: [Вакансии]
+
+  "/vacancies/{id}":
+    parameters:
+      - description: ID вакансии
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+    patch:
+      operationId: updateVacancy
+      requestBody:
+        content:
+          application/json:
+            example: { is_open: false }
+            schema: { $ref: "#/components/schemas/UpdateVacancy" }
+        required: true
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Vacancy" } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Обновить вакансию владельцем проекта
+      tags: [Вакансии]
+
+  "/projects/{id}/vacancies":
+    get:
+      operationId: listProjectVacancies
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/ListedVacancy" }, type: array } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "500": { $ref: "#/components/responses/Error500" }
+      summary: Получить открытые вакансии проекта
+      tags: [Вакансии]
+    parameters:
+      - description: ID проекта
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+    post:
+      operationId: createVacancy
+      requestBody:
+        content:
+          application/json:
+            example:
+              description: Ищем художника для спрайтов
+              hours_per_week: 8
+              position_id: 1
+              skill_ids: [1, 2]
+            schema: { $ref: "#/components/schemas/CreateVacancy" }
+        required: true
+      responses:
+        "201":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Vacancy" } } }
+          description: Ресурс создан
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Создать вакансию
+      tags: [Вакансии]
+
+  "/me/projects/{id}/vacancies":
+    get:
+      operationId: listMyProjectVacancies
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/ListedVacancy" }, type: array } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Получить все вакансии своего проекта
+      tags: [Вакансии]
+    parameters:
+      - description: ID проекта
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+
+  /me/applications:
+    get:
+      operationId: listMyApplications
+      responses:
+        "200":
+          content: { application/json: { schema: { items: { $ref: "#/components/schemas/Application" }, type: array } } }
+          description: Успешный ответ
+        "401": { $ref: "#/components/responses/Error401" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Получить свои исходящие отклики
+      tags: [Отклики]
+
+  "/vacancies/{id}/applications":
+    get:
+      operationId: listVacancyApplications
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { items: { $ref: "#/components/schemas/ListedApplication" }, type: array }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Получить отклики на вакансию своего проекта
+      tags: [Отклики]
+    parameters:
+      - description: ID вакансии
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+    post:
+      description: "Для отклика без сообщения отправьте пустой объект {}."
+      operationId: createApplication
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/CreateApplication" } } }
+        required: true
+      responses:
+        "201":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Application" } } }
+          description: Ресурс создан
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Откликнуться на вакансию
+      tags: [Отклики]
+
+  "/applications/{id}":
+    parameters:
+      - description: ID отклика
+        example: 1
+        in: path
+        name: id
+        required: true
+        schema: { format: int64, minimum: 1, type: integer }
+    patch:
+      description: Владелец проекта может обработать только ожидающий отклик. Принятие добавляет кандидата в состав команды.
+      operationId: reviewApplication
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/ReviewApplication" } } }
+        required: true
+      responses:
+        "200":
+          content: { application/json: { schema: { $ref: "#/components/schemas/Application" } } }
+          description: Успешный ответ
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "413": { $ref: "#/components/responses/Error413" }
+        "500": { $ref: "#/components/responses/Error500" }
+      security: [{ sessionCookie: [] }]
+      summary: Принять или отклонить отклик
+      tags: [Отклики]
+
+servers:
+  - { url: "/" }
