@@ -14,10 +14,77 @@ import (
 	"github.com/mint-tea-lover/indie-craft/internal/vacancy"
 )
 
+type vacancyUpdateStub struct {
+	vacancy.Repository
+	update func(vacancyID, ownerID int64, input vacancy.UpdateInput) (vacancy.Vacancy, error)
+}
+
+func (s vacancyUpdateStub) Update(_ context.Context, vacancyID, ownerID int64, input vacancy.UpdateInput) (vacancy.Vacancy, error) {
+	return s.update(vacancyID, ownerID, input)
+}
+
+func TestUpdateVacancy(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		body        string
+		withSession bool
+		repoErr     error
+		wantStatus  int
+	}{
+		{"close and clear optional fields", `{"is_open":false,"hourly_rate_rub":null,"skill_ids":[]}`, true, nil, http.StatusOK},
+		{"missing session", `{"is_open":false}`, false, nil, http.StatusUnauthorized},
+		{"vacancy unavailable to owner", `{"is_open":false}`, true, vacancy.ErrNotFound, http.StatusNotFound},
+		{"unknown skill", `{"skill_ids":[99]}`, true, vacancy.ErrSkillNotFound, http.StatusBadRequest},
+		{"invalid hours", `{"hours_per_week":0}`, true, nil, http.StatusBadRequest},
+		{"empty patch", `{}`, true, nil, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := vacancyUpdateStub{update: func(vacancyID, ownerID int64, input vacancy.UpdateInput) (vacancy.Vacancy, error) {
+				if vacancyID != 7 || ownerID != 42 || !tc.withSession ||
+					(tc.wantStatus != http.StatusOK && tc.repoErr == nil) {
+					t.Fatalf("unexpected update for vacancy %d and owner %d", vacancyID, ownerID)
+				}
+				if tc.repoErr != nil {
+					return vacancy.Vacancy{}, tc.repoErr
+				}
+				if input.IsOpen == nil || *input.IsOpen || !input.SetHourlyRate || input.HourlyRateRUB != nil ||
+					input.SkillIDs == nil || len(input.SkillIDs) != 0 || input.Description != nil {
+					t.Fatalf("unexpected update fields: %+v", input)
+				}
+				return vacancy.Vacancy{ID: vacancyID, Description: "Original description", Skills: []vacancy.Skill{}}, nil
+			}}
+			handler := httpapi.New(nil, vacancy.NewService(repo), nil, auth.NewService(nil, activeSessionStub{}), nil, false).Routes()
+			request := httptest.NewRequest(http.MethodPatch, "/vacancies/7", strings.NewReader(tc.body))
+			if tc.withSession {
+				request.AddCookie(&http.Cookie{Name: "session_token", Value: "test-session-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.wantStatus, response.Body)
+			}
+			if tc.wantStatus == http.StatusOK {
+				var got vacancy.Vacancy
+				if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got.ID != 7 || got.IsOpen || got.Description != "Original description" ||
+					got.Skills == nil || len(got.Skills) != 0 || got.HourlyRateRUB != nil {
+					t.Fatalf("unexpected response: %+v", got)
+				}
+			}
+		})
+	}
+}
+
 type vacancyRepoFunc func(context.Context, int64, int64, vacancy.CreateInput) (vacancy.Vacancy, error)
 
 func (f vacancyRepoFunc) Create(ctx context.Context, projectID, ownerID int64, input vacancy.CreateInput) (vacancy.Vacancy, error) {
 	return f(ctx, projectID, ownerID, input)
+}
+
+func (vacancyRepoFunc) Update(context.Context, int64, int64, vacancy.UpdateInput) (vacancy.Vacancy, error) {
+	panic("unexpected vacancy update")
 }
 
 func (vacancyRepoFunc) ListOpen(context.Context, vacancy.OpenFilters) ([]vacancy.ListedVacancy, error) {

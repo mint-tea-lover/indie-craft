@@ -20,6 +20,62 @@ type createVacancyRequest struct {
 	SkillIDs      []int64      `json:"skill_ids"`
 }
 
+type updateVacancyRequest struct {
+	PositionID    *int64          `json:"position_id"`
+	Description   *string         `json:"description"`
+	HoursPerWeek  *int16          `json:"hours_per_week"`
+	HourlyRateRUB json.RawMessage `json:"hourly_rate_rub"`
+	SkillIDs      []int64         `json:"skill_ids"`
+	IsOpen        *bool           `json:"is_open"`
+}
+
+func (api *API) UpdateVacancy(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUserFromContext(r.Context())
+	if !ok {
+		respondWithError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	vacancyID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || vacancyID <= 0 {
+		respondWithError(w, http.StatusBadRequest, "invalid vacancy id")
+		return
+	}
+
+	var request updateVacancyRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		respondWithBodyError(w, err)
+		return
+	}
+	input := vacancy.UpdateInput{
+		PositionID: request.PositionID, Description: request.Description, HoursPerWeek: request.HoursPerWeek,
+		SetHourlyRate: request.HourlyRateRUB != nil, SkillIDs: request.SkillIDs, IsOpen: request.IsOpen,
+	}
+	if input.SetHourlyRate {
+		var number *json.Number
+		if err := json.Unmarshal(request.HourlyRateRUB, &number); err != nil {
+			respondWithError(w, http.StatusBadRequest, "hourly_rate_rub must be a number or null")
+			return
+		}
+		if number != nil {
+			rate := number.String()
+			input.HourlyRateRUB = &rate
+		}
+	}
+
+	updated, err := api.vacancies.Update(r.Context(), vacancyID, user.ID, input)
+	switch {
+	case err == nil:
+		respondWithJSON(w, http.StatusOK, updated)
+	case errors.Is(err, vacancy.ErrNotFound):
+		respondWithError(w, http.StatusNotFound, "vacancy not found")
+	case errors.Is(err, vacancy.ErrInvalidData), errors.Is(err, vacancy.ErrPositionNotFound), errors.Is(err, vacancy.ErrSkillNotFound):
+		respondWithError(w, http.StatusBadRequest, err.Error())
+	default:
+		respondWithInternalError(w, "update vacancy", err)
+	}
+}
+
 func (api *API) ListOpenVacancies(w http.ResponseWriter, r *http.Request) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
